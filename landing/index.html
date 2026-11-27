@@ -1,0 +1,640 @@
+<title>Football Match Predictor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Вероятности исхода, ожидаемые голы и самый вероятный счёт для матчей АПЛ и Ла Лиги.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo:wght@500;600;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: Swiss grid. A narrow measure for prose, a two-column hero (pitch-side copy + live command builder),
+   one recurring "terminal" component for every command, and tabular numbers wherever results line up. */
+:root {
+  --bg: #f3f7fa;          /* cool, faintly blue paper */
+  --surface: #ffffff;
+  --surface-2: #e8f0f5;
+  --fg: #0c2a3e;          /* deep navy ink */
+  --fg-muted: #4a6274;
+  --line: #c9d9e4;
+  --primary: #0369a1;     /* data blue, 4.5:1+ on white */
+  --primary-soft: #dbeefa;
+  --accent: #047857;      /* pitch green */
+  --accent-soft: #d6f2e6;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1dc;
+  --error: #b42318;
+  --error-soft: #fde7e5;
+  --term-bg: #0c2a3e;
+  --term-fg: #e3eef5;
+  --term-muted: #8fb0c4;
+  --ring: #0369a1;
+
+  --font-display: "Exo", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Roboto", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1rem;
+  --step-1: 1.25rem;
+  --step-2: 1.6rem;
+  --step-3: clamp(2rem, 1.4rem + 2.6vw, 3.1rem);
+
+  --radius: 10px;
+  --gap: 1.5rem;
+  --max: 72rem;
+  --nav-h: 3.5rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0a1620; --surface: #10212e; --surface-2: #162c3b; --fg: #e3eef5; --fg-muted: #9db6c6;
+    --line: #24404f; --primary: #5cc4f5; --primary-soft: #133446; --accent: #3fd39c; --accent-soft: #11352a;
+    --warn: #f5b84d; --warn-soft: #3a2a0f; --error: #ff8a80; --error-soft: #3d1614;
+    --term-bg: #061018; --term-fg: #e3eef5; --term-muted: #7f9db0; --ring: #5cc4f5;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0a1620; --surface: #10212e; --surface-2: #162c3b; --fg: #e3eef5; --fg-muted: #9db6c6;
+  --line: #24404f; --primary: #5cc4f5; --primary-soft: #133446; --accent: #3fd39c; --accent-soft: #11352a;
+  --warn: #f5b84d; --warn-soft: #3a2a0f; --error: #ff8a80; --error-soft: #3d1614;
+  --term-bg: #061018; --term-fg: #e3eef5; --term-muted: #7f9db0; --ring: #5cc4f5;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-h) + env(safe-area-inset-top, 0px) + 12px); }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 400 var(--step-0)/1.6 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap {
+  max-width: var(--max); margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.15; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+h2 { font-size: var(--step-2); font-weight: 700; }
+h3 { font-size: var(--step-1); font-weight: 600; }
+p { margin: 0; }
+a { color: var(--primary); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.num, table { font-variant-numeric: tabular-nums; }
+.eyebrow { font: 500 var(--step--1)/1.3 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.muted { color: var(--fg-muted); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Skip link */
+.skip { position: absolute; left: 16px; top: -100px; background: var(--primary); color: #fff; padding: .6rem 1rem; border-radius: var(--radius); z-index: 20; }
+.skip:focus { top: calc(env(safe-area-inset-top, 0px) + 8px); }
+
+/* Navigation — the same on every scroll position, so users always know where they are */
+.nav {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: saturate(1.4) blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.nav .wrap { display: flex; align-items: center; gap: 1rem; min-height: var(--nav-h); }
+.brand { display: flex; align-items: center; gap: .55rem; font: 700 1.05rem/1 var(--font-display); color: var(--fg); text-decoration: none; margin-right: auto; }
+.brand svg { flex: none; }
+.nav nav { min-width: 0; }
+.nav ul { display: flex; gap: .25rem; list-style: none; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.nav ul a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-radius: 8px;
+  color: var(--fg-muted); text-decoration: none; font-weight: 500; white-space: nowrap;
+  transition: background-color .2s, color .2s;
+}
+.nav ul a:hover { background: var(--surface-2); color: var(--fg); }
+.nav ul a[aria-current="true"] { color: var(--primary); background: var(--primary-soft); }
+@media (max-width: 720px) { .nav .wrap { flex-wrap: wrap; gap: 0; padding-block: .25rem; } .nav nav { width: 100%; } .nav ul a { padding: 0 .6rem; } .brand { min-height: 40px; } }
+
+section { padding-block: clamp(3rem, 6vw, 5rem); }
+section + section { border-top: 1px solid var(--line); }
+.section-head { display: grid; gap: .6rem; max-width: 46rem; margin-bottom: 2rem; }
+.section-head p { color: var(--fg-muted); }
+
+/* Hero */
+.hero { padding-block: clamp(2.5rem, 5vw, 4rem) clamp(3rem, 6vw, 5rem); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(2rem, 4vw, 3.5rem); align-items: start; }
+@media (max-width: 900px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }
+.hero h1 { font-size: var(--step-3); font-weight: 700; margin-top: .75rem; }
+.hero h1 em { font-style: normal; color: var(--primary); }
+.lede { font-size: var(--step-1); line-height: 1.5; color: var(--fg-muted); margin-top: 1.1rem; max-width: 34rem; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 2rem; padding: 0; list-style: none; max-width: 34rem; }
+.facts li { border-top: 2px solid var(--fg); padding-top: .6rem; }
+.facts b { display: block; font: 600 var(--step-2)/1.1 var(--font-display); }
+.facts span { font-size: var(--step--1); color: var(--fg-muted); }
+@media (max-width: 420px) { .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.hero-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: 0 1.1rem;
+  border-radius: 8px; border: 1px solid transparent; font: 500 var(--step-0)/1 var(--font-body); cursor: pointer; text-decoration: none;
+  transition: background-color .2s, border-color .2s, color .2s, transform .1s;
+}
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--primary); color: var(--surface); }
+.btn-primary:hover { background: color-mix(in srgb, var(--primary) 85%, var(--fg)); }
+.btn-ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+.btn-ghost:hover { background: var(--surface-2); }
+.btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+/* Builder card (the hero's live demo) */
+.builder { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: clamp(1rem, 3vw, 1.5rem); display: grid; gap: 1.1rem; box-shadow: 0 1px 0 var(--line), 0 18px 40px -28px color-mix(in srgb, var(--fg) 45%, transparent); }
+.builder-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.builder-head h2 { font-size: var(--step-1); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend, label { font-weight: 500; font-size: var(--step--1); color: var(--fg); }
+.hint { font-size: var(--step--1); color: var(--fg-muted); margin-top: .3rem; }
+.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: .4rem; background: var(--surface-2); border-radius: 10px; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented label { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 7px; cursor: pointer; color: var(--fg-muted); font-size: var(--step-0); transition: background-color .2s, color .2s; }
+.segmented input:checked + label { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 20%, transparent); }
+.segmented input:focus-visible + label { outline: 3px solid var(--ring); outline-offset: 1px; }
+.teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .6rem; align-items: end; }
+.field { display: grid; gap: .35rem; min-width: 0; }
+select, input[type="date"] {
+  width: 100%; min-height: 44px; padding: 0 .75rem; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); font: 400 var(--step-0)/1 var(--font-body);
+}
+select { cursor: pointer; }
+input[aria-invalid="true"] { border-color: var(--error); background: var(--error-soft); }
+.swap { width: 44px; height: 44px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; display: grid; place-items: center; transition: background-color .2s, transform .25s; }
+.swap:hover { background: var(--surface-2); }
+.swap:active svg { transform: rotate(180deg); }
+.swap svg { transition: transform .25s; }
+.date-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; align-items: end; }
+@media (max-width: 420px) { .teams { grid-template-columns: minmax(0, 1fr); } .swap { justify-self: center; } .swap svg { transform: rotate(90deg); } }
+.notice { display: flex; gap: .55rem; align-items: flex-start; font-size: var(--step--1); line-height: 1.45; padding: .6rem .75rem; border-radius: 8px; }
+.notice svg { flex: none; margin-top: 2px; }
+.notice-warn { background: var(--warn-soft); color: var(--warn); }
+.notice-error { background: var(--error-soft); color: var(--error); }
+.notice-ok { background: var(--accent-soft); color: var(--accent); }
+
+/* Terminal: the single recurring component for every command on the page */
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: var(--radius); overflow: hidden; min-width: 0; }
+.term-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .35rem .35rem .35rem .9rem; border-bottom: 1px solid color-mix(in srgb, var(--term-fg) 12%, transparent); }
+.term-bar > span { font: 500 .75rem/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--term-muted); }
+.copy {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; min-width: 44px; padding: 0 .7rem; border: 0; border-radius: 6px; cursor: pointer;
+  background: color-mix(in srgb, var(--term-fg) 10%, transparent); color: var(--term-fg); font: 500 .85rem/1 var(--font-body);
+  transition: background-color .2s;
+}
+.copy:hover { background: color-mix(in srgb, var(--term-fg) 18%, transparent); }
+.copy[data-state="done"] { background: color-mix(in srgb, #3fd39c 30%, transparent); }
+.copy[disabled] { opacity: .45; cursor: not-allowed; }
+.term pre { margin: 0; padding: .9rem; overflow-x: auto; font: 400 .9rem/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.term code .p { color: var(--term-muted); user-select: none; }
+.term code .f { color: #7dd3fc; }
+.term code .s { color: #86efac; }
+
+/* Example output card */
+.example { display: grid; gap: 1rem; }
+.example-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; align-items: baseline; }
+.example-head h3 { font-size: var(--step-1); }
+.prob { display: grid; gap: .55rem; }
+.prob-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 3.6rem; gap: .75rem; align-items: center; font-size: var(--step--1); }
+.prob-row b { font: 500 var(--step-0)/1 var(--font-mono); text-align: right; }
+.bar { height: 12px; border-radius: 6px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 6px; background: var(--primary); }
+.bar i.d { background: var(--fg-muted); }
+.bar i.a { background: var(--accent); }
+.xg { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: var(--step--1); color: var(--fg-muted); }
+.xg b { font: 500 var(--step-1)/1 var(--font-mono); color: var(--fg); margin-right: .35rem; }
+.matrix-wrap { overflow-x: auto; }
+.matrix { border-collapse: separate; border-spacing: 3px; font: 400 .8rem/1 var(--font-mono); }
+.matrix th { color: var(--fg-muted); font-weight: 500; padding: .2rem .35rem; }
+.matrix td { width: clamp(2.6rem, 11vw, 3.1rem); height: 2.2rem; text-align: center; border-radius: 5px; color: var(--fg); }
+.matrix td.top { outline: 2px solid var(--fg); outline-offset: -2px; font-weight: 500; }
+.caption { font-size: var(--step--1); color: var(--fg-muted); }
+
+/* How it works — a real sequence, so it is numbered */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); list-style: none; margin: 0; padding: 0; counter-reset: s; }
+@media (max-width: 900px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .steps { grid-template-columns: minmax(0, 1fr); } }
+.steps li { counter-increment: s; display: grid; gap: .5rem; align-content: start; }
+.steps li::before { content: counter(s); font: 600 var(--step--1)/1 var(--font-mono); color: var(--accent); border: 1.5px solid var(--accent); width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; }
+.steps p { color: var(--fg-muted); font-size: .95rem; }
+.steps code, .prose code { font: 400 .88em/1 var(--font-mono); background: var(--surface-2); padding: .12em .35em; border-radius: 4px; }
+
+/* Results */
+.results-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3rem); align-items: start; }
+@media (max-width: 900px) { .results-grid { grid-template-columns: minmax(0, 1fr); } }
+.table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.table-wrap th, .table-wrap td { padding: .7rem .9rem; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table-wrap th:first-child, .table-wrap td:first-child { text-align: left; white-space: normal; min-width: 11rem; }
+.table-wrap thead th { font: 500 var(--step--1)/1.3 var(--font-body); color: var(--fg-muted); background: var(--surface-2); }
+.table-wrap tbody tr:last-child td { border-bottom: 0; }
+tr.primary td { background: var(--primary-soft); font-weight: 500; }
+.tag { display: inline-block; font: 500 .7rem/1 var(--font-mono); letter-spacing: .05em; text-transform: uppercase; padding: .3rem .45rem; border-radius: 4px; background: var(--primary); color: var(--surface); margin-left: .4rem; vertical-align: middle; }
+.findings { display: grid; gap: 1.1rem; list-style: none; margin: 0; padding: 0; }
+.findings li { display: grid; gap: .25rem; padding-left: 1rem; border-left: 2px solid var(--line); }
+.findings b { font-family: var(--font-display); font-weight: 600; }
+.findings span { color: var(--fg-muted); font-size: .95rem; }
+
+/* Run it */
+.run-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+@media (max-width: 760px) { .run-grid { grid-template-columns: minmax(0, 1fr); } }
+.run-step { display: grid; gap: .6rem; align-content: start; min-width: 0; }
+.run-step p { color: var(--fg-muted); font-size: .95rem; }
+
+/* Limits */
+.limits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); list-style: none; margin: 0; padding: 0; }
+@media (max-width: 900px) { .limits { grid-template-columns: minmax(0, 1fr); } }
+.limits li { display: grid; gap: .4rem; }
+.limits p { color: var(--fg-muted); font-size: .95rem; }
+
+footer { border-top: 1px solid var(--line); padding-block: 2rem calc(2rem + env(safe-area-inset-bottom, 0px)); font-size: var(--step--1); color: var(--fg-muted); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; }
+</style>
+
+<a class="skip" href="#main">Перейти к содержимому</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Football Match Predictor, в начало">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="4" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="13" y1="4" x2="13" y2="22" stroke="currentColor" stroke-width="1.6"/><circle cx="13" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="9" width="4" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="21" y="9" width="4" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      Match Predictor
+    </a>
+    <nav aria-label="Разделы">
+      <ul>
+        <li><a href="#predict">Прогноз</a></li>
+        <li><a href="#how">Как работает</a></li>
+        <li><a href="#results">Результаты</a></li>
+        <li><a href="#run">Запуск</a></li>
+        <li><a href="#limits">Ограничения</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Премьер-лига · Ла Лига · с 2014-15</p>
+        <h1>Вероятности исхода, ожидаемые голы и <em>самый вероятный счёт</em> матча</h1>
+        <p class="lede">Модель машинного обучения на реальных результатах 9&nbsp;279 матчей. Выберите две команды, скопируйте команду и запустите прогноз у себя.</p>
+        <ul class="facts">
+          <li><b class="num">50,4%</b><span>угаданных исходов на тестовом сезоне</span></li>
+          <li><b class="num">−4,8%</b><span>log loss относительно базовой модели</span></li>
+          <li><b class="num">63</b><span>автотеста, включая проверку утечки данных</span></li>
+        </ul>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#predict">Собрать прогноз</a>
+          <a class="btn btn-ghost" href="#results">Посмотреть результаты</a>
+        </div>
+      </div>
+
+      <form class="builder" id="predict" aria-labelledby="builder-title" novalidate>
+        <div class="builder-head">
+          <h2 id="builder-title">Прогноз матча</h2>
+          <span class="caption">Команда обновляется сразу</span>
+        </div>
+
+        <fieldset>
+          <legend>Лига</legend>
+          <div class="segmented">
+            <input type="radio" name="league" id="league-e0" value="E0" checked>
+            <label for="league-e0">Премьер-лига</label>
+            <input type="radio" name="league" id="league-sp1" value="SP1">
+            <label for="league-sp1">Ла Лига</label>
+          </div>
+          <p class="hint">Модель сравнивает только команды одной лиги.</p>
+        </fieldset>
+
+        <div class="teams">
+          <div class="field">
+            <label for="home">Хозяева</label>
+            <select id="home"></select>
+          </div>
+          <button type="button" class="swap" id="swap" aria-label="Поменять хозяев и гостей местами" title="Поменять местами">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
+          </button>
+          <div class="field">
+            <label for="away">Гости</label>
+            <select id="away"></select>
+          </div>
+        </div>
+
+        <div class="date-row">
+          <div class="field">
+            <label for="date">Дата матча <span class="muted">(необязательно)</span></label>
+            <input type="date" id="date" min="2014-09-01" aria-describedby="date-hint date-msg">
+          </div>
+          <button type="button" class="btn btn-ghost" id="clear-date" hidden>Очистить</button>
+        </div>
+        <p class="hint" id="date-hint">Без даты прогноз учитывает все результаты по 21.10.2026. С датой — только матчи до неё, чтобы сравнить прогноз с реальным счётом.</p>
+        <div id="date-msg" aria-live="polite"></div>
+
+        <div class="term">
+          <div class="term-bar">
+            <span>Команда для терминала</span>
+            <button type="button" class="copy" data-copy-target="cmd" aria-describedby="copy-status">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+              <span class="copy-label">Копировать</span>
+            </button>
+          </div>
+          <pre><code id="cmd"></code></pre>
+        </div>
+        <p class="visually-hidden" id="copy-status" aria-live="polite"></p>
+      </form>
+    </div>
+  </section>
+
+  <section id="example" aria-labelledby="example-title">
+    <div class="wrap results-grid">
+      <div class="example">
+        <div class="example-head">
+          <h2 id="example-title">Так выглядит результат</h2>
+          <span class="caption">Реальный вывод программы, данные по 21.10.2026</span>
+        </div>
+        <h3>Arsenal (дома) — Chelsea</h3>
+        <div class="prob" role="list" aria-label="Вероятности исхода">
+          <div class="prob-row" role="listitem"><span>Победа Arsenal</span><div class="bar"><i style="width:65.2%"></i></div><b>65,2%</b></div>
+          <div class="prob-row" role="listitem"><span>Ничья</span><div class="bar"><i class="d" style="width:19.8%"></i></div><b>19,8%</b></div>
+          <div class="prob-row" role="listitem"><span>Победа Chelsea</span><div class="bar"><i class="a" style="width:15%"></i></div><b>15,0%</b></div>
+        </div>
+        <div class="xg"><span><b>2,11</b>ожидаемых гола Arsenal</span><span><b>0,90</b>ожидаемых гола Chelsea</span></div>
+      </div>
+      <div class="example">
+        <h3>Вероятности точного счёта</h3>
+        <div class="matrix-wrap">
+          <table class="matrix" id="matrix" aria-describedby="matrix-caption"></table>
+        </div>
+        <p class="caption" id="matrix-caption">Строки — голы Arsenal, столбцы — голы Chelsea. Рамкой отмечен самый вероятный счёт, 2:0. Даже у него шанс всего около 11%: ожидаемые голы — это среднее, а не прогноз точного счёта.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Как работает</p>
+        <h2 id="how-title">Четыре шага от сырых данных к прогнозу</h2>
+      </div>
+      <ol class="steps">
+        <li><h3>Данные</h3><p>Результаты и удары по воротам с football-data.co.uk. Каждый файл проверяется: счёт совпадает с исходом, нет дублей, 380 матчей в сезоне.</p></li>
+        <li><h3>Признаки</h3><p>Форма за 5 и 20 матчей, голы, удары в створ, домашняя и выездная форма. Только по матчам <em>до</em> прогнозируемого: это проверяет отдельный тест.</p></li>
+        <li><h3>Модель голов</h3><p>Пуассоновская регрессия предсказывает ожидаемые голы каждой команды. Выбрана на сезоне 2024-25 из пяти моделей, включая XGBoost.</p></li>
+        <li><h3>Матрица счетов</h3><p>Из ожидаемых голов строится вероятность каждого счёта от 0:0 до 10:10. Её сумма даёт шансы на победу, ничью и поражение.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="results-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Результаты</p>
+        <h2 id="results-title">Проверка на сезоне, который модель не видела</h2>
+        <p>Сезон 2025-26, 760 матчей. Модель выбрана заранее и оценена один раз. Чем меньше log loss, тем точнее вероятности.</p>
+      </div>
+      <div class="results-grid">
+        <div class="table-wrap">
+          <table>
+            <caption class="visually-hidden">Метрики моделей на тестовом сезоне 2025-26</caption>
+            <thead><tr><th scope="col">Модель</th><th scope="col">Log loss</th><th scope="col">RPS</th><th scope="col">Угадано исходов</th></tr></thead>
+            <tbody>
+              <tr><td>Частоты исходов (базовая)</td><td>1,066</td><td>0,226</td><td>45,8%</td></tr>
+              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,015</td><td>0,208</td><td>50,4%</td></tr>
+              <tr><td>Logistic Regression</td><td>1,018</td><td>0,209</td><td>50,5%</td></tr>
+              <tr><td>Random Forest</td><td>1,012</td><td>0,207</td><td>50,7%</td></tr>
+              <tr><td>XGBoost</td><td>1,015</td><td>0,208</td><td>49,7%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="findings">
+          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,051, 95% интервал [−0,074; −0,027].</span></li>
+          <li><b>Сложнее не значит точнее</b><span>Разница между четырьмя моделями в пределах статистического шума.</span></li>
+          <li><b>Ничью угадать нельзя</b><span>Её средняя вероятность верная (24% против 26%), но ни в одном матче она не самая вероятная.</span></li>
+          <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 14% матчей.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="run" aria-labelledby="run-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Запуск</p>
+        <h2 id="run-title">Запустить у себя</h2>
+        <p>Нужен Python 3.13. Команды выполняются в папке проекта. Пример для Windows PowerShell; на macOS и Linux окружение включается командой <code>source .venv/bin/activate</code>.</p>
+      </div>
+      <div class="run-grid">
+        <div class="run-step">
+          <h3>Установить зависимости</h3>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-setup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-setup">python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Скачать данные и обучить модели</h3>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-train"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-train">python -m src.data_loader update
+python -m src.train_classifier
+python -m src.train_goals_model
+python -m src.final_evaluation</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Обновлять результаты в течение сезона</h3>
+          <p>Раз в неделю или после тура. Модели переобучать не нужно: свежая форма команд попадает в признаки.</p>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-update"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-update">python -m src.data_loader update</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Проверить, что всё работает</h3>
+          <p>63 теста: данные, хронология, утечка признаков, вероятности, неизвестные команды.</p>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-test"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-test">python -m pytest</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Ограничения</p>
+        <h2 id="limits-title">Что модель не знает</h2>
+      </div>
+      <ul class="limits">
+        <li><h3>Составы и трансферы</h3><p>Только результаты матчей и удары. Травмы, дисквалификации, смена тренера и составы не учитываются.</p></li>
+        <li><h3>Кубки и еврокубки</h3><p>В данных только матчи лиги, поэтому усталость после еврокубков модель не видит.</p></li>
+        <li><h3>Не для ставок</h3><p>Нет сравнения с коэффициентами букмекеров. Прогноз — вероятностная оценка, а не гарантия результата.</p></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Данные: <a href="https://www.football-data.co.uk" target="_blank" rel="noopener">football-data.co.uk</a>. Сезоны 2014-15 — 2026-27, обновлено 21.10.2026.</p>
+    <p>Учебный ML-проект. Прогнозы не являются гарантией результата.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // Teams that play in each league in the current season (2026-27), taken from the project's data.
+  const TEAMS = {
+    E0: ["Arsenal","Aston Villa","Bournemouth","Brentford","Brighton","Chelsea","Coventry","Crystal Palace","Everton","Fulham","Hull","Ipswich","Leeds","Liverpool","Man City","Man United","Newcastle","Nott'm Forest","Sunderland","Tottenham"],
+    SP1: ["Alaves","Ath Bilbao","Ath Madrid","Barcelona","Betis","Celta","Elche","Espanol","Getafe","La Coruna","Levante","Malaga","Osasuna","Real Madrid","Santander","Sevilla","Sociedad","Valencia","Vallecano","Villarreal"],
+  };
+  const DEFAULTS = { E0: ["Arsenal", "Chelsea"], SP1: ["Real Madrid", "Barcelona"] };
+  const FIRST_DATE = "2014-09-01";       // earliest date with enough history
+  const TRAINED_THROUGH = "2025-05-25";  // final models were trained on matches up to this date
+  const STORE_KEY = "fmp-builder";
+
+  const $ = (id) => document.getElementById(id);
+  const home = $("home"), away = $("away"), date = $("date"), cmd = $("cmd"), msg = $("date-msg");
+  const copyMain = document.querySelector('[data-copy-target="cmd"]');
+  const leagueInputs = document.querySelectorAll('input[name="league"]');
+  const league = () => document.querySelector('input[name="league"]:checked').value;
+
+  const icon = {
+    warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+    error: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg>',
+    ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+  };
+
+  function fillSelect(select, teams, value) {
+    select.replaceChildren(...teams.map((t) => new Option(t, t)));
+    select.value = value;
+  }
+
+  // Error prevention: the team chosen on one side can't be chosen on the other.
+  function syncDisabled() {
+    for (const [sel, other] of [[home, away], [away, home]]) {
+      for (const opt of sel.options) opt.disabled = opt.value === other.value;
+    }
+  }
+
+  function setLeague(code, pair) {
+    const teams = TEAMS[code];
+    const [h, a] = pair && teams.includes(pair[0]) && teams.includes(pair[1]) && pair[0] !== pair[1] ? pair : DEFAULTS[code];
+    fillSelect(home, teams, h);
+    fillSelect(away, teams, a);
+    syncDisabled();
+  }
+
+  function validateDate() {
+    const v = date.value;
+    $("clear-date").hidden = !v;
+    date.removeAttribute("aria-invalid");
+    if (!v) { msg.innerHTML = ""; return true; }
+    if (v < FIRST_DATE) {
+      date.setAttribute("aria-invalid", "true");
+      msg.innerHTML = `<p class="notice notice-error">${icon.error}<span>Слишком ранняя дата: история матчей начинается в августе 2014 года. Выберите дату не раньше 01.09.2014.</span></p>`;
+      return false;
+    }
+    if (v <= TRAINED_THROUGH) {
+      msg.innerHTML = `<p class="notice notice-warn">${icon.warn}<span>Эта дата входит в период обучения моделей (по 25.05.2025). Модель могла видеть результат матча, поэтому для честной проверки берите даты с августа 2025 года.</span></p>`;
+      return true;
+    }
+    msg.innerHTML = `<p class="notice notice-ok">${icon.ok}<span>Прогноз будет построен только по матчам до этой даты. Если матч состоялся, программа покажет реальный счёт.</span></p>`;
+    return true;
+  }
+
+  function render() {
+    syncDisabled();
+    const ok = validateDate();
+    const q = (s) => `<span class="s">"${s.replace(/&/g, "&amp;").replace(/</g, "&lt;")}"</span>`;
+    let html = `<span class="p">&gt; </span>python -m src.predict <span class="f">--home</span> ${q(home.value)} <span class="f">--away</span> ${q(away.value)}`;
+    if (date.value && ok) html += ` <span class="f">--date</span> <span class="s">${date.value}</span>`;
+    cmd.innerHTML = html;
+    copyMain.disabled = !ok;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ league: league(), home: home.value, away: away.value, date: date.value })); } catch (e) {}
+  }
+
+  // Restore the viewer's last choice (memorability); fall back to the example match.
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
+  if (saved && TEAMS[saved.league]) {
+    document.getElementById(saved.league === "SP1" ? "league-sp1" : "league-e0").checked = true;
+    setLeague(saved.league, [saved.home, saved.away]);
+    if (typeof saved.date === "string") date.value = saved.date;
+  } else {
+    setLeague("E0");
+  }
+
+  leagueInputs.forEach((input) => input.addEventListener("change", () => { setLeague(input.value); render(); }));
+  home.addEventListener("change", render);
+  away.addEventListener("change", render);
+  date.addEventListener("input", render);
+  $("clear-date").addEventListener("click", () => { date.value = ""; render(); date.focus(); });
+  $("swap").addEventListener("click", () => {
+    const h = home.value; home.value = away.value; away.value = h; render();
+    $("copy-status").textContent = `Хозяева: ${home.value}, гости: ${away.value}`;
+  });
+  $("predict").addEventListener("submit", (e) => e.preventDefault());
+  render();
+
+  // One-click copy with visible feedback, and a fallback that selects the text if the clipboard is blocked.
+  document.querySelectorAll(".copy").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = $(btn.dataset.copyTarget);
+      const text = code.innerText.replace(/^> /gm, "");
+      const label = btn.querySelector(".copy-label");
+      try {
+        await navigator.clipboard.writeText(text);
+        label.textContent = "Скопировано";
+        $("copy-status").textContent = "Команда скопирована в буфер обмена";
+      } catch (e) {
+        const range = document.createRange(); range.selectNodeContents(code);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        label.textContent = "Нажмите Ctrl+C";
+        $("copy-status").textContent = "Не удалось скопировать автоматически. Текст выделен, нажмите Ctrl+C.";
+      }
+      btn.dataset.state = "done";
+      clearTimeout(btn._t);
+      btn._t = setTimeout(() => { label.textContent = "Копировать"; delete btn.dataset.state; }, 2000);
+    });
+  });
+
+  // Score matrix for the example, computed from the model's expected goals (2.11 and 0.90).
+  const pmf = (k, l) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-l) * l ** k / f; };
+  const LH = 2.11, LA = 0.90, N = 5, MAX = 10;
+  let total = 0; const full = [];
+  for (let i = 0; i <= MAX; i++) { full[i] = []; for (let j = 0; j <= MAX; j++) { full[i][j] = pmf(i, LH) * pmf(j, LA); total += full[i][j]; } }
+  let best = [0, 0];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (full[i][j] > full[best[0]][best[1]]) best = [i, j];
+  const table = $("matrix");
+  let rows = `<thead><tr><th scope="col"><span class="visually-hidden">Голы Arsenal / Chelsea</span></th>${[...Array(N).keys()].map((j) => `<th scope="col">${j}</th>`).join("")}</tr></thead><tbody>`;
+  for (let i = 0; i < N; i++) {
+    rows += `<tr><th scope="row">${i}</th>`;
+    for (let j = 0; j < N; j++) {
+      const p = full[i][j] / total;
+      const top = i === best[0] && j === best[1];
+      const mix = Math.round(Math.min(1, p / 0.12) * 70);
+      rows += `<td class="${top ? "top" : ""}" style="background: color-mix(in srgb, var(--primary) ${mix}%, var(--surface-2))" aria-label="${i}:${j}, ${(p * 100).toFixed(1).replace(".", ",")}%">${(p * 100).toFixed(1).replace(".", ",")}</td>`;
+    }
+    rows += "</tr>";
+  }
+  table.innerHTML = rows + "</tbody>";
+
+  // Highlight the nav item for the section in view, so users always know where they are.
+  // Sections without a nav item (the hero, the example) clear the highlight instead of leaving a stale one.
+  const links = [...document.querySelectorAll(".nav ul a")];
+  const sections = [...document.querySelectorAll("main section:not(.hero), #predict")];
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      links.forEach((a) => a.getAttribute("href") === `#${e.target.id}`
+        ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+    });
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  sections.forEach((s) => s && observer.observe(s));
+})();
+</script>
