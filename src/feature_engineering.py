@@ -78,7 +78,8 @@ FEATURE_SETS = {
 }
 FEATURE_SET = "elo_xg"  # chosen on the validation season; see `python -m src.experiment_features`
 
-# Elo ratings. Standard values from common practice, fixed in advance and NOT tuned on validation.
+# Elo ratings. Standard values from common practice, fixed in advance. A tuned grid optimum was tested and
+# rejected on validation (see src/experiment_improvements.py).
 ELO_START = 1500.0     # every team in the first season of the data
 ELO_K = 20.0           # update speed
 ELO_HOME = 65.0        # home advantage, in rating points
@@ -142,7 +143,8 @@ def _goal_margin_multiplier(margin: int) -> float:
     return 1.0 if margin <= 1 else 1.5 if margin == 2 else (11 + margin) / 8
 
 
-def compute_elo(matches: pd.DataFrame) -> pd.DataFrame:
+def compute_elo(matches: pd.DataFrame, k: float = ELO_K, home_advantage: float = ELO_HOME,
+                carry: float = ELO_CARRY) -> pd.DataFrame:
     """Pre-match Elo rating of both teams for every match, in long format (match_id, is_home, elo).
 
     Ratings are recorded BEFORE a match updates them, so a match's own result never enters its
@@ -171,7 +173,7 @@ def compute_elo(matches: pd.DataFrame) -> pd.DataFrame:
             key = (league, team)
             if last_season.get(key) != season:  # team's first match of this season in this league
                 if key in ratings and last_season[key] == prev:
-                    ratings[key] = ELO_START + ELO_CARRY * (ratings[key] - ELO_START)
+                    ratings[key] = ELO_START + carry * (ratings[key] - ELO_START)
                 elif prev is None:
                     ratings[key] = ELO_START
                 else:  # promoted, or returning after one or more seasons away
@@ -183,9 +185,9 @@ def compute_elo(matches: pd.DataFrame) -> pd.DataFrame:
         rows += [(m.match_id, True, pre[m.HomeTeam]), (m.match_id, False, pre[m.AwayTeam])]
         if pd.notna(m.FTHG) and pd.notna(m.FTAG):
             hg, ag = int(m.FTHG), int(m.FTAG)
-            expected_home = 1 / (1 + 10 ** ((pre[m.AwayTeam] - pre[m.HomeTeam] - ELO_HOME) / 400))
+            expected_home = 1 / (1 + 10 ** ((pre[m.AwayTeam] - pre[m.HomeTeam] - home_advantage) / 400))
             actual_home = 1.0 if hg > ag else 0.5 if hg == ag else 0.0
-            delta = ELO_K * _goal_margin_multiplier(abs(hg - ag)) * (actual_home - expected_home)
+            delta = k * _goal_margin_multiplier(abs(hg - ag)) * (actual_home - expected_home)
             ratings[(league, m.HomeTeam)] += delta
             ratings[(league, m.AwayTeam)] -= delta
 

@@ -128,6 +128,7 @@ football-match-predictor/
 │   ├── train_goals_model.py    # Poisson goals models + score matrix
 │   ├── final_evaluation.py     # one-time test-season evaluation, saves final models
 │   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
+│   ├── experiment_improvements.py  # tuned Elo, season progress, Dixon-Coles (all rejected)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
 │   ├── experiment_lineups.py   # line-up experiment on 2015/16
@@ -350,6 +351,35 @@ on train + validation:
 
 Each of these intervals just touches 0 on its own, but the same direction and size of gain on three separate seasons is
 stronger evidence than any single interval.
+
+### Tuned Elo, season progress and Dixon-Coles (all rejected)
+
+Against the betting market the model loses most at the start of a season, and an independent Poisson
+score matrix is known to underestimate low-scoring draws. Three fixes were tested with
+`python -m src.experiment_improvements`. The design was fixed before the first run:
+
+- **Tuning uses the train seasons only.** Models are fitted on 2015-16..2021-22 and scored on
+  2022-23..2023-24. The validation season is not looked at while tuning.
+- **Each candidate is judged once on validation 2024-25**, with the same rule as Elo: lower log loss and a 95%
+  bootstrap interval entirely below 0.
+- **Candidates are applied in order**, each on top of what was adopted before it.
+
+| Candidate | What changes | Validation log loss (current 0.9729) | Difference [95% CI] | Aug-Sep difference |
+|---|---|---|---|---|
+| `elo_tuned` | Elo K / home advantage / carry from a 180-point grid: best 10 / 95 / 1.0 instead of 20 / 65 / 0.8 | 0.9762 | +0.0033 [-0.0008, +0.0074] | -0.0022 |
+| `season_games` | + matches each team has played this season | 0.9733 | +0.0004 [-0.0003, +0.0011] | +0.0002 |
+| `dixon_coles` | low-score correction, rho fitted on the inner hold-out: +0.006 | 0.9731 | +0.0002 [-0.0000, +0.0004] | +0.0007 |
+
+**None was adopted.**
+
+- **Tuned Elo.** The grid optimum improved the inner hold-out by only 0.002 and sits at the edge of the grid,
+  a sign it is fitting noise. On validation it was worse overall. It was slightly better in August-September,
+  but not by enough to matter.
+- **Dixon-Coles.** The fitted rho is close to 0: given the model's expected goals, there are no extra 0-0 / 1-1
+  results to correct.
+- **Draws.** Validation 2024-25 had 25.0% draws against 22.8% predicted. On the inner hold-out the gap is only
+  0.6 points (24.0% vs 23.4%), and the draw rate moves between 22.8% and 26.2% from season to season. So the
+  validation shortfall looks like that season's variation, not a systematic bias.
 
 ### Line-up experiment (StatsBomb Open Data, 2015/16)
 
@@ -656,7 +686,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-83 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+87 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
