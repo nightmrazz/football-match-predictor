@@ -699,6 +699,21 @@ playing away), and the page combines any two of them and builds the score matrix
 python -m src.export_web
 ```
 
+**Match overview.** Under each prediction the site shows an overview of the match:
+
+- **A verdict in words.** It says who is the favourite and by how much, the chance of an upset, how many goals to
+  expect (over 2.5, both teams to score) and the factor that moves the prediction most.
+- **Why the model thinks so.** The features are grouped into factors: Elo, points, attack, defence, rest and league
+  experience. For each factor, both teams' values are replaced with the training average, and the page shows how much
+  the gap P(home win) − P(away win) changes. Home advantage is that gap for two average teams. The effects are
+  read from the model itself, so they can differ from intuition. For example, Elo can matter little when both teams
+  are strong, because the other factors already carry the same information.
+- **Head-to-head.** The last five league meetings since 2014-15. These are for reference only: the model does
+  not use them.
+
+`web_explain` in `src/export_web.py` is the Python mirror of the factor calculation. The head-to-head lists add
+about 70 KB to the exported JSON.
+
 `tests/test_export_web.py` checks that predictions computed from the exported JSON equal the CLI's (to 1e-5). Locally,
 serve the folder with `python -m http.server --directory site` and open http://localhost:8000.
 
@@ -714,7 +729,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-89 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+92 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

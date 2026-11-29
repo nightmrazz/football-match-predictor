@@ -9,6 +9,13 @@ so each team gets two pre-computed vectors: one for playing at home, one for pla
 The page combines any home vector with any away vector. `web_predict` below is the Python
 mirror of the page's code; tests check it against the CLI.
 
+For the match overview the export also carries:
+  * factor groups: which features make up "Elo", "points form", "attack"... The page shows how
+    each group moves the prediction: the gap P(home win) - P(away win) with the real values,
+    minus the same gap with that group set to the training average for both teams
+    (`web_explain` is the Python mirror). Home advantage is the gap of two average teams.
+  * head-to-head: the last league meetings of every pair of current teams.
+
 Usage:
     python -m src.export_web
 """
@@ -28,6 +35,37 @@ from src.final_evaluation import FINAL_GOALS_FILE
 
 SITE_DIR = PROJECT_ROOT / "site"
 EXPORT_FILE = SITE_DIR / "data" / "model.json"
+H2H_LIMIT = 5
+
+# Factor groups for the overview, by per-team feature name prefix (both teams' values are grouped).
+FACTOR_GROUPS = [
+    ("elo", "Рейтинг Эло", ("elo",)),
+    ("points", "Набранные очки", ("ppg_", "venue_ppg_")),
+    ("attack", "Атака: голы, удары, xG", ("gf_", "venue_gf_", "sot_for_", "xg_for_", "shots_for_")),
+    ("defence", "Оборона: пропущенные, удары, xG", ("ga_", "venue_ga_", "sot_against_", "xg_against_", "shots_against_")),
+    ("schedule", "Отдых и опыт в лиге", ("rest_days", "hist_matches")),
+]
+
+
+def factor_groups(features: list[str]) -> list[dict]:
+    groups = [{"key": key, "label": label, "features": [f for f in features if f.startswith(prefixes)]}
+              for key, label, prefixes in FACTOR_GROUPS]
+    covered = {f for g in groups for f in g["features"]}
+    missing = [f for f in features if f not in covered]
+    if missing:
+        raise ValueError(f"Features without a factor group: {missing}")
+    return [g for g in groups if g["features"]]
+
+
+def head_to_head(matches: pd.DataFrame, league: str, teams: list[str], limit: int = H2H_LIMIT) -> dict:
+    """Last `limit` league meetings of every pair of `teams`, newest first: [date, home, away, hg, ag]."""
+    m = matches[(matches["League"] == league) & matches["HomeTeam"].isin(teams) & matches["AwayTeam"].isin(teams)]
+    m = m.sort_values("Date", ascending=False)
+    key = np.where(m["HomeTeam"] < m["AwayTeam"], m["HomeTeam"] + "|" + m["AwayTeam"], m["AwayTeam"] + "|" + m["HomeTeam"])
+    out = {}
+    for k, g in m.groupby(key, sort=False):
+        out[k] = [[str(r.Date.date()), r.HomeTeam, r.AwayTeam, int(r.FTHG), int(r.FTAG)] for r in g.head(limit).itertuples()]
+    return out
 
 
 def _side_model(pipeline) -> dict:
@@ -52,11 +90,12 @@ def build_export(matches: pd.DataFrame, goals_artifact: dict) -> dict:
     season = CURRENT_SEASON if (matches["Season"] == CURRENT_SEASON).any() else matches["Season"].max()
     coefs = fit_shot_xg(matches)
 
-    teams, leagues = {}, {}
+    teams, leagues, h2h = {}, {}, {}
     for league, name in LEAGUES.items():
         current = matches[(matches["League"] == league) & (matches["Season"] == season)]
         names = sorted(set(current["HomeTeam"]) | set(current["AwayTeam"]))
         leagues[league] = {"name": name, "teams": names}
+        h2h.update(head_to_head(matches, league, names))
         # Pair each team with the next one in a cycle: one fixture gives the home vector of the
         # first team and the away vector of the second, so every team gets both with n calls.
         for i, home in enumerate(names):
@@ -76,6 +115,8 @@ def build_export(matches: pd.DataFrame, goals_artifact: dict) -> dict:
         "model": {"home": _side_model(models["home"]), "away": _side_model(models["away"])},
         "leagues": leagues,
         "teams": teams,
+        "factors": factor_groups(PER_TEAM_FEATURES),
+        "h2h": h2h,
     }
 
 
@@ -100,6 +141,34 @@ def web_predict(export: dict, home: str, away: str) -> dict:
         "probabilities": np.array([np.tril(matrix, -1).sum(), np.trace(matrix), np.triu(matrix, 1).sum()]),
         "matrix": matrix,
     }
+
+
+def _outcomes(export: dict, x: np.ndarray) -> np.ndarray:
+    lam = {}
+    for side, m in export["model"].items():
+        filled = np.where(np.isnan(x), np.array(m["median"]), x)
+        lam[side] = float(np.exp(m["intercept"] + ((filled - np.array(m["mean"])) / np.array(m["scale"])) @ np.array(m["coef"])))
+    goals = np.arange(export["max_goals"] + 1)
+    matrix = np.outer(_poisson_pmf(goals, lam["home"]), _poisson_pmf(goals, lam["away"]))
+    matrix /= matrix.sum()
+    return np.array([np.tril(matrix, -1).sum(), np.trace(matrix), np.triu(matrix, 1).sum()])
+
+
+def web_explain(export: dict, home: str, away: str) -> dict:
+    """Python mirror of the overview's factor effects, in probability points of P(home) - P(away)."""
+    x = np.array([np.nan if v is None else v for v in export["teams"][home]["home"] + export["teams"][away]["away"]])
+    mean = np.array(export["model"]["home"]["mean"])
+    names = export["features"] * 2  # home features, then away features
+    gap = lambda p: p[0] - p[2]
+    full = gap(_outcomes(export, x))
+    effects = {}
+    for g in export["factors"]:
+        idx = [i for i, n in enumerate(names) if n in g["features"]]
+        x_avg = x.copy()
+        x_avg[idx] = mean[idx]
+        effects[g["key"]] = full - gap(_outcomes(export, x_avg))
+    effects["home_advantage"] = gap(_outcomes(export, mean.copy()))
+    return effects
 
 
 def main() -> None:

@@ -29,8 +29,11 @@
     return Math.exp(k * Math.log(lam) - lam - logFact);
   }
 
-  function predict(h, a) {
-    const x = data.teams[h].home.concat(data.teams[a].away);
+  const vector = (h, a) => data.teams[h].home.concat(data.teams[a].away);
+
+  function predict(h, a) { return predictX(vector(h, a)); }
+
+  function predictX(x) {
     const lamH = expectedGoals("home", x), lamA = expectedGoals("away", x);
     const n = data.max_goals + 1, matrix = [];
     let total = 0;
@@ -96,9 +99,11 @@
           <tr><td>xG пропускает за матч, 5 игр</td><td>${xaH === null ? "—" : dec(xaH)}</td><td>${xaA === null ? "—" : dec(xaA)}</td></tr>
         </tbody>
       </table>
-      <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>`;
+      <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>
+      <a class="to-overview" href="#overview">Обзор матча: вывод, факторы, личные встречи ↓</a>`;
     result.setAttribute("aria-busy", "false");
     renderMatrix(h, a, r);
+    renderOverview(h, a, r);
     try { localStorage.setItem(STORE_KEY, JSON.stringify({ league: league(), home: h, away: a })); } catch (e) {}
   }
 
@@ -120,6 +125,76 @@
     $("matrix-caption").textContent =
       `Строки — голы ${h}, столбцы — голы ${a}, в процентах. Рамкой отмечен самый вероятный счёт, ${best[0]}:${best[1]}: ` +
       `${pct(r.matrix[best[0]][best[1]])}. Ожидаемые голы ${dec(r.lamH)} и ${dec(r.lamA)} — среднее, а не прогноз счёта.`;
+  }
+
+  // ------------------------------------------------------------------ match overview
+  // Mirrors `web_explain` in src/export_web.py: the effect of a factor group is the gap
+  // P(home win) - P(away win) with the real values minus the gap with that group at the training average.
+  function explain(h, a) {
+    const x = vector(h, a), mean = data.model.home.mean, names = data.features.concat(data.features);
+    const gap = (r) => r.pH - r.pA;
+    const full = gap(predictX(x));
+    const effects = data.factors.map((g) => {
+      const xa = x.map((v, i) => (g.features.includes(names[i]) ? mean[i] : v));
+      return { key: g.key, label: g.label, effect: full - gap(predictX(xa)) };
+    });
+    effects.push({ key: "home_advantage", label: "Домашнее поле", effect: gap(predictX(mean.slice())) });
+    return effects.sort((u, v) => Math.abs(v.effect) - Math.abs(u.effect));
+  }
+
+  const pp = (x) => Math.round(Math.abs(x) * 100);
+
+  function verdictText(h, a, r, effects) {
+    const p = (x) => `<b>${pct(x)}</b>`;
+    const parts = [];
+    if (Math.abs(r.pH - r.pA) < 0.07) {
+      parts.push(`Равный матч: ${esc(h)} ${p(r.pH)}, ${esc(a)} ${p(r.pA)}, ничья ${p(r.pD)}.`);
+    } else {
+      const homeFav = r.pH > r.pA, fav = homeFav ? h : a, favP = homeFav ? r.pH : r.pA, dogP = homeFav ? r.pA : r.pH;
+      const level = favP >= 0.6 ? "явный фаворит" : favP >= 0.45 ? "фаворит" : "небольшой фаворит";
+      parts.push(`${esc(fav)} — ${level}${homeFav ? "" : ", даже на выезде"}: ${p(favP)} на победу. ` +
+        `Ничья — ${p(r.pD)}, победа ${esc(homeFav ? a : h)} — ${p(dogP)}` +
+        (dogP < 0.2 ? `, примерно 1 матч из ${Math.round(1 / dogP)}.` : "."));
+    }
+    let over = 0, h0 = 0, a0 = 0;
+    r.matrix.forEach((row, i) => row.forEach((q, j) => { if (i + j >= 3) over += q; if (i === 0) h0 += q; if (j === 0) a0 += q; }));
+    const btts = 1 - h0 - a0 + r.matrix[0][0];
+    const [ti, tj, tp] = r.top[0];
+    parts.push(`Ожидается около ${dec(r.lamH + r.lamA, 1)} гола на двоих: больше 2,5 — ${pct(over)}, обе забьют — ${pct(btts)}. ` +
+      `Самый вероятный счёт ${ti}:${tj}, но и у него лишь ${pct(tp)}.`);
+    const main = effects.find((e) => e.key !== "home_advantage" && pp(e.effect) >= 3);
+    parts.push(main
+      ? `Сильнее всего прогноз сдвигает фактор «${main.label.split(":")[0]}»: ${pp(main.effect)} п.п. в пользу ${esc(main.effect > 0 ? h : a)}.`
+      : "Команды близки по всем факторам, поэтому главный перевес даёт домашнее поле.");
+    return parts.map((s) => `<p>${s}</p>`).join("");
+  }
+
+  function renderOverview(h, a, r) {
+    const effects = explain(h, a);
+    $("overview-title").textContent = `${h} — ${a}`;
+    $("ov-verdict").innerHTML = verdictText(h, a, r, effects);
+    $("ov-left").textContent = `← в пользу ${h}`;
+    $("ov-right").textContent = `в пользу ${a} →`;
+    const maxAbs = Math.max(0.05, ...effects.map((e) => Math.abs(e.effect)));
+    $("ov-factors").innerHTML = effects.map((e) => {
+      const w = (Math.abs(e.effect) / maxAbs) * 50, home = e.effect >= 0;
+      const value = pp(e.effect) < 1 ? "почти не влияет" : `${pp(e.effect)} п.п. → ${esc(home ? h : a)}`;
+      return `<li class="factor"><div class="factor-head"><span>${esc(e.label)}</span><b>${value}</b></div>` +
+        `<div class="factor-bar"><i class="${home ? "" : "away"}" style="${home ? "right" : "left"}:50%;width:${w.toFixed(1)}%"></i></div></li>`;
+    }).join("");
+
+    const key = h < a ? `${h}|${a}` : `${a}|${h}`, games = (data.h2h && data.h2h[key]) || [];
+    let w = 0, d = 0, l = 0;
+    $("ov-h2h").innerHTML = games.map(([date, gh, ga, hg, ag]) => {
+      const mine = gh === h ? hg - ag : ag - hg;  // from the point of view of the selected home team
+      const res = mine > 0 ? "w" : mine < 0 ? "l" : "d";
+      if (res === "w") w++; else if (res === "l") l++; else d++;
+      const label = res === "w" ? h : res === "l" ? a : "ничья";
+      return `<li><time datetime="${date}">${ruDate(date)}</time><span class="teams-line">${esc(gh)} <b>${hg}:${ag}</b> ${esc(ga)}</span><span class="res ${res}" title="${esc(label)}">${esc(label)}</span></li>`;
+    }).join("");
+    $("ov-h2h-summary").textContent = games.length
+      ? `Последние ${games.length} в лиге: победы ${h} — ${w}, ничьи — ${d}, победы ${a} — ${l}.`
+      : "В лиге эти команды не встречались с 2014 года.";
   }
 
   function init(json) {

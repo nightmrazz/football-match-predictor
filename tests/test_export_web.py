@@ -56,3 +56,36 @@ def test_website_predictions_equal_cli_predictions(export_and_matches):
             cli = pr.predict_match(home, away, matches=matches)
             np.testing.assert_allclose(web["probabilities"], cli.probabilities, atol=1e-5)
             np.testing.assert_allclose(web["expected_goals"], cli.expected_goals, atol=1e-5)
+
+
+def test_every_feature_belongs_to_one_factor_group():
+    from src.export_web import factor_groups
+    groups = factor_groups(PER_TEAM_FEATURES)
+    listed = [f for g in groups for f in g["features"]]
+    assert sorted(listed) == sorted(PER_TEAM_FEATURES)
+    with pytest.raises(ValueError, match="mystery"):
+        factor_groups(PER_TEAM_FEATURES + ["mystery_stat"])
+
+
+def test_factor_effects_of_a_model_that_ignores_features_are_zero():
+    from src.export_web import factor_groups, web_explain
+    n = 2 * len(PER_TEAM_FEATURES)
+    side = lambda b: {"median": [0.0] * n, "mean": [0.5] * n, "scale": [1.0] * n, "coef": [0.0] * n, "intercept": b}
+    export = {"max_goals": 10, "features": PER_TEAM_FEATURES, "factors": factor_groups(PER_TEAM_FEATURES),
+              "model": {"home": side(np.log(1.5)), "away": side(np.log(1.1))},
+              "teams": {"A": {"home": [3.0] * len(PER_TEAM_FEATURES)}, "B": {"away": [None] * len(PER_TEAM_FEATURES)}}}
+    effects = web_explain(export, "A", "B")
+    p = tg.outcome_probabilities(tg.score_matrix(1.5, 1.1))
+    assert effects.pop("home_advantage") == pytest.approx(p[0] - p[2])
+    assert all(abs(v) < 1e-12 for v in effects.values())
+
+
+def test_head_to_head_is_newest_first_limited_and_keyed_by_sorted_pair():
+    import pandas as pd
+    from src.export_web import head_to_head
+    m = pd.DataFrame({"League": "E0", "Date": pd.to_datetime([f"20{y}-01-01" for y in range(15, 22)]),
+                      "HomeTeam": ["B", "A"] * 3 + ["C"], "AwayTeam": ["A", "B"] * 3 + ["A"],
+                      "FTHG": range(7), "FTAG": 0})
+    out = head_to_head(m, "E0", ["A", "B"], limit=3)
+    assert list(out) == ["A|B"]  # C is not a current team
+    assert [g[0] for g in out["A|B"]] == ["2020-01-01", "2019-01-01", "2018-01-01"]

@@ -24,6 +24,7 @@
     <nav aria-label="Разделы">
       <ul>
         <li><a href="#predict">Прогноз</a></li>
+        <li><a href="#overview">Обзор</a></li>
         <li><a href="#how">Как работает</a></li>
         <li><a href="#results">Результаты</a></li>
         <li><a href="#limits">Ограничения</a></li>
@@ -42,7 +43,7 @@
         <ul class="facts">
           <li><b class="num">51,2%</b><span>угаданных исходов на тестовом сезоне</span></li>
           <li><b class="num">−5,5%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">89</b><span>автотестов, включая проверку утечки данных</span></li>
+          <li><b class="num">92</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
@@ -86,6 +87,32 @@
           <noscript><p class="status error">Для прогноза нужен JavaScript.</p></noscript>
         </div>
       </form>
+    </div>
+  </section>
+
+  <section id="overview" aria-labelledby="overview-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Обзор матча</p>
+        <h2 id="overview-title">Загружаем модель…</h2>
+      </div>
+      <div class="overview-grid" aria-live="polite">
+        <div class="overview-main">
+          <div class="verdict" id="ov-verdict"></div>
+          <div>
+            <h3>Почему модель так считает</h3>
+            <p class="caption">Насколько каждый фактор сдвигает разницу между шансами хозяев и гостей, в процентных пунктах. Каждый фактор сравнивается со средней командой лиги.</p>
+            <div class="factor-scale" aria-hidden="true"><span id="ov-left"></span><span id="ov-right"></span></div>
+            <ul class="factors" id="ov-factors"></ul>
+          </div>
+        </div>
+        <aside class="h2h">
+          <h3>Личные встречи</h3>
+          <p class="caption" id="ov-h2h-summary"></p>
+          <ul class="h2h-list" id="ov-h2h"></ul>
+          <p class="caption">Только для справки: модель смотрит на форму и силу команд, а не на историю их встреч.</p>
+        </aside>
+      </div>
     </div>
   </section>
 
