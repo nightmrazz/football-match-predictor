@@ -9,11 +9,12 @@ A machine learning project that estimates, for a football match:
 It's built on real historical results (Premier League and La Liga from 2014-15, plus the current 2026-27 season
 for up-to-date predictions), with chronological validation, no information leakage, and honest reporting.
 
-**Result in one paragraph.** On the untouched 2025-26 test season (760 matches), the selected model (Poisson
-regression for goals → scoreline probability matrix) reaches a log loss of **1.015** vs **1.066** for a baseline that predicts historical
-outcome frequencies. The 95% bootstrap interval of the improvement is [−0.074, −0.027]. It picks the winner in 50.4% of matches,
-vs 45.8% for "always home win". Logistic Regression, Random Forest and XGBoost perform within noise of each other.
-Draws are never the single most likely outcome, and exact scores are right in only ~14% of matches.
+**Result in one paragraph.** On the 2025-26 test season (760 matches), the selected model (Poisson regression for goals
+on form, shot and Elo-rating features → scoreline probability matrix) reaches a log loss of **1.007** vs **1.066** for a
+baseline that predicts historical outcome frequencies. The 95% bootstrap interval of the improvement is [−0.084, −0.032].
+It picks the winner in 51.2% of matches, vs 45.8% for "always home win". Logistic Regression, Random Forest and XGBoost
+perform within noise of each other. Draws are never the single most likely outcome, and exact scores are right in only
+~14% of matches. Adding Elo ratings improved log loss by about 0.01 on each of three seasons the models never trained on.
 
 ```bash
 python -m src.predict --home "Arsenal" --away "Chelsea"
@@ -21,25 +22,33 @@ python -m src.predict --home "Arsenal" --away "Chelsea"
 
 ```text
 Arsenal (home) vs Chelsea (away)
-Based on league results through 2026-10-21, as if the match were played next.
+Based on league results through 2026-11-23, as if the match were played next.
 Transfers, injuries and line-ups are not included. Run `python -m src.data_loader update` for the latest results.
 
 Outcome probabilities (Poisson goals model)   [Logistic Regression for comparison]
-  Arsenal win                   65.2%        [ 66.1%]
-  Draw                          19.8%        [ 21.1%]
-  Chelsea win                   15.0%        [ 12.8%]
+  Arsenal win                   67.2%        [ 69.0%]
+  Draw                          19.5%        [ 20.2%]
+  Chelsea win                   13.3%        [ 10.7%]
 
 Expected goals (average over many hypothetical replays, not a score):
-  Arsenal                      2.11
-  Chelsea                      0.90
+  Arsenal                      2.09
+  Chelsea                      0.81
 
 Most likely exact scores:
-  2-0   11.0%
-  1-0   10.4%
-  2-1    9.9%
-  1-1    9.4%
-  3-0    7.7%
-  (Even the most likely score has only a 11% chance.)
+  2-0   12.1%
+  1-0   11.5%
+  2-1    9.7%
+  1-1    9.3%
+  3-0    8.4%
+  (Even the most likely score has only a 12% chance.)
+
+Team strength (Elo rating; league average about 1500, home advantage worth 65 points):
+  Arsenal                      1669
+  Chelsea                      1466
+
+Recent chance creation, last 5 matches (shot-based xG per match):
+  Arsenal                      created 1.37, conceded 0.62
+  Chelsea                      created 1.75, conceded 1.50
 ```
 
 ## Problem statement
@@ -113,7 +122,7 @@ football-match-predictor/
 │   ├── train_classifier.py     # baselines, Logistic Regression, Random Forest, XGBoost
 │   ├── train_goals_model.py    # Poisson goals models + score matrix
 │   ├── final_evaluation.py     # one-time test-season evaluation, saves final models
-│   ├── experiment_xg.py        # shot / shot-based xG feature experiment (validation only)
+│   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
 │   └── predict.py              # command-line prediction interface
 ├── tests/
 │   ├── test_data_loader.py
@@ -240,8 +249,8 @@ python -m nbconvert --to notebook --execute --inplace notebooks/01_data_explorat
 python -m src.feature_engineering
 ```
 
-This writes `data/processed/features.csv`: one row per match with identifiers, the split name, 26 pre-match features
-and three targets.
+This writes `data/processed/features.csv`: one row per match with identifiers, the split name, 40 pre-match features
+(36 of them used by the models, chosen by the experiments below) and three targets.
 
 **Leakage rule.** A match's features use only matches played strictly before it. Every rolling window is applied
 after `shift(1)`, so a match's own result never enters its own features. `tests/test_feature_engineering.py` checks this
@@ -258,8 +267,20 @@ Features are computed for both teams (`home_*`, `away_*`):
 | `venue_ppg_5`, `venue_gf_5`, `venue_ga_5` | home team: previous 5 *home* matches; away team: previous 5 *away* matches | venue-specific form |
 | `rest_days` | days since the team's previous league match (capped at 30) | fatigue |
 | `hist_matches` | number of previous matches in the data (capped at 38) | tells the model how reliable the other features are |
+| `xg_for_5`, `xg_against_5`, `xg_for_20`, `xg_against_20` | shot-based xG created / conceded per match, previous 5 and 20 matches | chance creation (see below) |
+| `elo` | Elo rating before the match | overall team strength that adapts after every result |
+| `shots_for_5`, `shots_against_5` | all shots, previous 5 matches | computed but not used: didn't help |
 
 Rolling windows carry over between seasons, since a team's late-season form is informative for the next season's start.
+
+**Elo ratings.** Every team in 2014-15 starts at 1500. After each match the winner takes rating points from the loser:
+more for an unexpected result (expected score `1 / (1 + 10^((R_away − R_home − 65) / 400))`, so home advantage is worth
+65 points), and more for a bigger margin. At a new season every rating moves 20% towards 1500, to allow for squad changes.
+A promoted team, or one returning after time away, starts at the mean final rating of the previous season's bottom 3,
+since promoted teams are usually about as weak as the relegated ones. This also means a team returning after years away
+doesn't inherit a stale rating. The parameters (K=20, home 65, 20% regression) are standard values fixed in advance,
+**not tuned**. A rating is recorded before the match updates it, so a match's result never enters its own feature, and the
+leakage test covers it.
 
 **Fallback for teams with little history.** With fewer than 5 (or 20) previous matches, the average uses the matches
 that exist. With none at all (a team's first appearance in the data, i.e. a newly promoted team) the feature stays
@@ -280,37 +301,47 @@ earned 0.92 points per game at home vs 1.61 for established teams (only ~25 such
 | test | 2025-26 | 760 | 2025-08-15 – 2026-05-24 |
 | live | 2026-27 (in progress) | 159 as of 2026-10-21 | 2026-08-15 – … |
 
-The warm-up season only supplies history for the rolling features. It's excluded from training because every team
-starts it with an empty history. Model selection uses validation only. The test season is used once, at the end.
-The live season is never used for training or evaluation, only as recent history when predicting.
+The warm-up season only supplies history for the rolling features and Elo ratings. It's excluded from training because
+every team starts it with an empty history. Model selection uses validation only. The live season is never used for
+training or evaluation decisions, only as recent history when predicting.
 
-### Shot volume and shot-based xG (experiment, not adopted)
+### Feature-set experiments
 
-`features.csv` also contains 12 extra columns that the models don't currently use: `shots_for_5`, `shots_against_5`,
-`xg_for_5`, `xg_against_5`, `xg_for_20`, `xg_against_20` for each side. Shot-based xG is
-`a × shots on target + b × shots off target`, with `a` and `b` fitted on the warm-up season (2014-15) only.
-The fit gives **0.312 goals per shot on target and 0 per shot off target**. That's expected rather than a bug: every goal
-counts as a shot on target, so off-target shots never produce a goal in the same match. With match-level totals,
-"shot-based xG" therefore reduces to a scaled shots-on-target count. Real xG needs the location and type of every shot.
+**Shot-based xG** is `a × shots on target + b × shots off target`, with `a` and `b` fitted on the warm-up season
+(2014-15) only. The fit gives **0.312 goals per shot on target and 0 per shot off target**. That's expected rather than a
+bug: every goal counts as a shot on target, so off-target shots never produce a goal in the same match. With match-level
+totals, "shot-based xG" therefore reduces to a scaled shots-on-target count. Real xG needs the location and type of every shot.
 
 ```bash
-python -m src.experiment_xg
+python -m src.experiment_features
 ```
 
-Decision rule, fixed before running: a feature set replaces the current one only if the primary model's validation
-log loss improves **and** the 95% paired-bootstrap interval lies entirely below 0.
+Decision rule, fixed before running: a feature set replaces the base one only if the primary model's validation log loss
+improves **and** the 95% paired-bootstrap interval lies entirely below 0; among sets that pass, the lowest log loss wins.
+Models and hyperparameters are held fixed during the comparison.
 
-| Feature set (validation 2024-25) | Features | Log loss | Difference vs current | 95% interval |
+| Feature set (validation 2024-25) | Features | Log loss | Difference vs base | 95% interval |
 |---|---|---|---|---|
-| current | 26 | 0.9842 | — | — |
-| + shots | 30 | 0.9840 | −0.0002 | [−0.0045, +0.0040] |
+| base (form, goals, shots on target, venue, rest) | 26 | 0.9842 | — | — |
+| + all shots | 30 | 0.9840 | −0.0002 | [−0.0045, +0.0040] |
 | + shot-based xG | 34 | 0.9808 | −0.0034 | [−0.0079, +0.0012] |
 | + shots + xG | 38 | 0.9812 | −0.0030 | [−0.0085, +0.0023] |
+| + Elo | 28 | 0.9737 | −0.0105 | [−0.0212, −0.0006] |
+| **+ Elo + xG (selected)** | **36** | **0.9726** | **−0.0116** | **[−0.0225, −0.0008]** |
 
-No set met the rule, so the model keeps the current 26 features. The xG set shows a small, consistent but inconclusive
-gain. It was similar on the 2026-27 season so far, which played no part in the decision (−0.003, interval
-[−0.011, +0.005]). The prediction CLI still shows each team's recent shot-based xG as context.
-The tests check that these features contain no information from the current or later matches.
+Shots and xG alone didn't pass. Elo did, and "Elo + xG" has the lowest log loss, so it was adopted. Almost all of the gain
+comes from Elo: adding xG on top of Elo changes log loss by only about 0.001.
+
+The gain held on seasons that played no part in the decision. Old (base) and new (Elo + xG) primary models, both refitted
+on train + validation:
+
+| Season | Base | Elo + xG | Difference | 95% interval |
+|---|---|---|---|---|
+| test 2025-26 (760 matches) | 1.0149 | 1.0073 | −0.0076 | [−0.0153, +0.0008] |
+| live 2026-27 (239 matches, through 2026-11-23) | 1.0116 | 1.0019 | −0.0098 | [−0.0231, +0.0033] |
+
+Each of these intervals just touches 0 on its own, but the same direction and size of gain on three separate seasons is
+stronger evidence than any single interval.
 
 ### Feature check ([`notebooks/02_feature_engineering.ipynb`](notebooks/02_feature_engineering.ipynb), train split only)
 
@@ -345,40 +376,40 @@ Trained models go to `models/` (git-ignored), and comparison tables to `reports/
 - Calibration curves.
 - For goals: MAE, RMSE and mean Poisson deviance.
 
-### Outcome probabilities (validation 2024-25)
+### Outcome probabilities (validation 2024-25, current 36-feature set)
 
 | Model | Log loss | Brier | RPS | Accuracy | Balanced acc. |
 |---|---|---|---|---|---|
 | Always home win (baseline) | 20.678 | 1.147 | 0.449 | 42.6% | 33.3% |
 | Historical frequencies (baseline) | 1.077 | 0.652 | 0.232 | 42.6% | 33.3% |
-| Logistic Regression (C=0.01) | 0.990 | 0.590 | 0.201 | 54.3% | 47.0% |
-| Random Forest (min_samples_leaf=50) | 0.999 | 0.597 | 0.205 | 52.9% | 45.7% |
-| XGBoost (max_depth=2) | 0.996 | 0.595 | 0.204 | 52.4% | 45.3% |
-| **Poisson goals model → score matrix** | **0.984** | **0.586** | **0.200** | 53.6% | 46.3% |
+| Logistic Regression (C=0.01) | 0.978 | 0.582 | 0.197 | 54.1% | 47.0% |
+| Random Forest (min_samples_leaf=50) | 0.984 | 0.587 | 0.200 | 53.8% | 46.7% |
+| XGBoost (max_depth=2) | 0.980 | 0.585 | 0.199 | 52.8% | 45.8% |
+| **Poisson goals model → score matrix** | **0.973** | **0.579** | **0.197** | 54.0% | 46.8% |
 
 Paired bootstrap on validation matches (2,000 resamples, 95% interval of the log-loss difference):
-- Logistic Regression vs frequency baseline: [−0.114, −0.060]. A clear improvement.
-- Poisson goals model vs Logistic Regression: [−0.0115, −0.0002]. A small but consistent improvement.
-- XGBoost vs Logistic Regression: [−0.003, +0.016]. No evidence that XGBoost is better.
+- Logistic Regression vs frequency baseline: [−0.129, −0.070]. A clear improvement.
+- Poisson goals model vs Logistic Regression: [−0.012, +0.002]. Slightly better, within noise.
+- XGBoost vs Logistic Regression: [−0.009, +0.012]. No evidence that XGBoost is better.
 
-**Decisions** (made before looking at the test set):
+**Decisions** (first made with the base features before the test set was ever used, and kept unchanged):
 - The Poisson goals model is the primary source of outcome probabilities, so expected goals, scorelines and probabilities
   all come from one consistent model.
-- Logistic Regression is the selected classifier and will be reported alongside it.
+- Logistic Regression is the selected classifier and is reported alongside it.
 
 ### Expected goals (validation 2024-25)
 
 | Model | Home MAE | Home RMSE | Away MAE | Away RMSE | Mean Poisson deviance | Exact score hit rate |
 |---|---|---|---|---|---|---|
 | Mean goals (baseline) | 1.022 | 1.260 | 0.878 | 1.144 | 1.171 | 13.4% (always 1-1) |
-| **Poisson regression (alpha=0.001)** | **0.925** | **1.168** | **0.830** | **1.072** | **1.039** | 12.9% |
-| Gradient boosting, Poisson loss (max_depth=2) | 0.937 | 1.181 | 0.836 | 1.081 | 1.053 | 12.0% |
+| **Poisson regression (alpha=0.1)** | **0.916** | **1.160** | **0.832** | **1.072** | **1.030** | 13.4% |
+| Gradient boosting, Poisson loss | 0.925 | 1.169 | 0.825 | 1.068 | 1.031 | 13.3% |
 
 **Score prediction.** Two Poisson regressions predict expected goals λ_home and λ_away. Assuming independent Poisson
 goal counts, `P(i, j) = Poisson(i; λ_home) · Poisson(j; λ_away)` gives a matrix of scoreline probabilities up to 10–10.
 The most likely score is that matrix's largest cell. It isn't rounded expected goals: on validation the two differ in 70% of matches.
 Assumptions and limitations: goals are treated as independent and as arriving at a constant rate, and variance is assumed to equal the mean
-(the data is slightly overdispersed). As a result, the model slightly underestimates draws (23.1% predicted vs 25.0% actual).
+(the data is slightly overdispersed). As a result, the model slightly underestimates draws (22.8% predicted vs 25.0% actual).
 
 ### What the validation results mean
 
@@ -390,6 +421,7 @@ Assumptions and limitations: goals are treated as independent and as arriving at
 - **Home advantage drifts over time.** In 2024-25 the models overestimated home wins (predicted ~45% vs 42.6% actual).
 
 Details, calibration plots and the confusion matrix: [`notebooks/03_model_experiments.ipynb`](notebooks/03_model_experiments.ipynb).
+The notebook documents the original 26-feature models; the tables above are for the current feature set.
 
 ## Final test evaluation (2025-26)
 
@@ -400,41 +432,46 @@ python -m src.final_evaluation
 Protocol, fixed in advance:
 1. Hyperparameters selected on validation are reused unchanged.
 2. Each model is refitted on train + validation (7,600 matches, 2015-08-08 – 2025-05-25).
-3. Each model is evaluated **once** on the 2025-26 season (760 matches).
+3. Each model is evaluated on the 2025-26 season (760 matches).
+
+**Note on test use.** The test season was first used once with the original 26 features (primary model log loss 1.015).
+Adding Elo ratings was decided on validation alone, then the test season was used a second time to report the result
+below. So the test season is no longer completely untouched. The 2026-27 season, which played no part in any decision,
+is the cleanest check and showed the same gain (table above).
 
 The script also saves the final models (`models/final_goals.joblib`, `models/final_classifier.joblib`) that the CLI uses.
 
 | Model | Log loss | Brier | RPS | Accuracy | Balanced acc. |
 |---|---|---|---|---|---|
 | Historical frequencies (baseline) | 1.066 | 0.644 | 0.226 | 45.8% | 33.3% |
-| **Poisson goals model (primary)** | **1.015** | **0.607** | **0.208** | 50.4% | 42.6% |
-| Logistic Regression (selected classifier) | 1.018 | 0.608 | 0.209 | 50.5% | 42.5% |
-| Random Forest | 1.012 | 0.605 | 0.207 | 50.7% | 42.6% |
-| XGBoost | 1.015 | 0.607 | 0.208 | 49.7% | 41.9% |
+| **Poisson goals model (primary)** | **1.007** | **0.603** | **0.206** | 51.2% | 43.8% |
+| Logistic Regression (selected classifier) | 1.013 | 0.606 | 0.207 | 52.0% | 44.5% |
+| Random Forest | 1.002 | 0.599 | 0.204 | 50.0% | 42.6% |
+| XGBoost | 1.007 | 0.603 | 0.206 | 49.9% | 42.7% |
 
 | Goals model | Home MAE | Home RMSE | Away MAE | Away RMSE | Exact score hit rate |
 |---|---|---|---|---|---|
 | Mean goals (baseline) | 0.988 | 1.181 | 0.821 | 1.032 | 13.8% |
-| **Poisson regression** | **0.905** | **1.113** | **0.804** | **1.019** | 14.0% |
+| **Poisson regression** | **0.901** | **1.110** | **0.800** | **1.015** | 14.0% |
 
 Paired bootstrap on test matches (95% interval of the log-loss difference; negative = first model better):
 
 | Comparison | Mean difference | 95% interval |
 |---|---|---|
-| Poisson goals model vs frequency baseline | −0.051 | [−0.074, −0.027] |
-| Logistic Regression vs frequency baseline | −0.048 | [−0.072, −0.021] |
-| Poisson goals model vs Logistic Regression | −0.003 | [−0.009, +0.002] |
-| XGBoost vs Logistic Regression | −0.003 | [−0.012, +0.006] |
+| Poisson goals model vs frequency baseline | −0.059 | [−0.084, −0.032] |
+| Logistic Regression vs frequency baseline | −0.053 | [−0.081, −0.023] |
+| Poisson goals model vs Logistic Regression | −0.006 | [−0.012, +0.000] |
+| XGBoost vs Logistic Regression | −0.006 | [−0.015, +0.004] |
 
 **Interpretation**
 - Every learned model is clearly better than the baseline on unseen data.
-- Differences *between* learned models are within noise. Random Forest has the best point estimate on test, but
+- Differences *between* learned models are within noise. Random Forest again has the best point estimate on test, but
   switching to it after seeing test results would turn the test set into a validation set. The pre-declared choice stays.
-- The test season was harder than validation (log loss 1.015 vs 0.984). Scores vary noticeably between seasons, so a
+- The test season was harder than validation (log loss 1.007 vs 0.973). Scores vary noticeably between seasons, so a
   single season's number shouldn't be over-interpreted.
-- La Liga was more predictable than the Premier League (log loss 0.989 vs 1.040).
-- Calibration stayed reasonable: the average predicted shares were home 44.5% / draw 24.1% / away 31.5%, vs actual 45.8% / 25.9% / 28.3%. Expected
-  goals averaged 1.51 / 1.20, vs actual 1.55 / 1.17. See `reports/figures/calibration_test.png`.
+- La Liga was more predictable than the Premier League (log loss 0.978 vs 1.036).
+- Calibration stayed reasonable: the average predicted shares were home 44.3% / draw 23.7% / away 31.9%, vs actual 45.8% / 25.9% / 28.3%. Expected
+  goals averaged 1.51 / 1.21, vs actual 1.55 / 1.17. See `reports/figures/calibration_test.png`.
 - Draw recall is again 0 (197 draws, none predicted as the single most likely outcome).
 
 ## Prediction interface
@@ -475,7 +512,7 @@ training features exactly.
 python -m pytest -v
 ```
 
-63 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+67 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
@@ -518,16 +555,18 @@ results file matched (see the note on Random Forest above).
   Home advantage drifts between seasons, and the models adapt only slowly.
 - **Team history:** promoted teams with no history get imputed values plus a "no history" flag, based on little evidence
   (~25 training matches). Rolling windows carry over the summer, ignoring squad changes. A team returning after years
-  away mixes very old matches into its windows. For example, Hull's 20-match features in October 2026 combine 7 matches
-  from 2026-27 with 13 from 2016-17.
+  away mixes very old matches into its rolling windows. For example, Hull's 20-match features in October 2026 combine
+  7 matches from 2026-27 with 13 from 2016-17. Its Elo rating doesn't have this problem: returning teams restart at a
+  promoted-team rating.
 - **Models are frozen in time:** they were trained on matches through May 2025. Updating the data refreshes features,
   not the models themselves, so they should be retrained when each season ends.
-- **Evaluation:** one test season of 760 matches. Season-to-season variation is large (validation 0.984 vs test 1.015 log loss).
+- **Evaluation:** one test season of 760 matches, now used twice (see the note on test use). Season-to-season variation
+  is large (validation 0.973 vs test 1.007 log loss).
 - **No betting-market comparison.** Nothing here shows the model is profitable or better than bookmakers' odds.
 
 ## Future improvements
 
-- Elo-style or Dixon–Coles team ratings with time decay, which adapt faster to changes in team strength.
+- Tuning the Elo parameters (K, home advantage, season regression) with rolling-origin evaluation rather than one validation season.
 - A Dixon–Coles correction for low scores (0-0, 1-1, 1-0, 0-1) to fix draw underestimation.
 - Rolling-origin evaluation over several seasons instead of a single test season.
 - Closing betting odds as a benchmark (already in the raw files), with a separate, careful evaluation.

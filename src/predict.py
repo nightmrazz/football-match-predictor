@@ -46,8 +46,9 @@ class Prediction:
     expected_goals: tuple[float, float]
     top_scores: list[tuple[int, int, float]]
     warnings: list[str]
-    # Shot-based xG over the last 5 matches, for context only (not a model input): side -> (for, against).
+    # Shot-based xG over the last 5 matches: side -> (for, against).
     xg_form: dict[str, tuple[float, float]]
+    elo: tuple[float, float]  # pre-match Elo ratings (home, away)
 
 
 def resolve_team(name: str, teams: list[str]) -> str:
@@ -104,6 +105,7 @@ def predict_match(home: str, away: str, date: str | None = None, matches: pd.Dat
     X = all_features[FEATURE_COLUMNS]
     xg_form = {side: (float(all_features[f"{side}_xg_for_5"].iloc[0]), float(all_features[f"{side}_xg_against_5"].iloc[0]))
                for side in ("home", "away")}
+    elo = (float(all_features["home_elo"].iloc[0]), float(all_features["away_elo"].iloc[0]))
     lam_h, lam_a = (float(v[0]) for v in tg.predict_expected_goals(goals_artifact["models"], X))
     matrix = tg.score_matrix(lam_h, lam_a, goals_artifact["max_goals"])
     order = np.argsort(matrix, axis=None)[::-1][:n_scores]
@@ -113,7 +115,7 @@ def predict_match(home: str, away: str, date: str | None = None, matches: pd.Dat
         home=home, away=away, as_of=as_of,
         probabilities=check_probabilities(tg.outcome_probabilities(matrix)[None, :])[0],
         classifier_probabilities=check_probabilities(predict_proba(classifier_artifact["model"], X))[0],
-        expected_goals=(lam_h, lam_a), top_scores=top_scores, warnings=warnings, xg_form=xg_form,
+        expected_goals=(lam_h, lam_a), top_scores=top_scores, warnings=warnings, xg_form=xg_form, elo=elo,
     )
 
 
@@ -140,7 +142,9 @@ def format_prediction(p: Prediction, matches: pd.DataFrame) -> str:
               "Most likely exact scores:"]
     lines += [f"  {h}-{a}   {prob:5.1%}" for h, a, prob in p.top_scores]
     lines.append(f"  (Even the most likely score has only a {p.top_scores[0][2]:.0%} chance.)")
-    lines += ["", "Recent chance creation, last 5 matches (shot-based xG per match; context, not a model input):"]
+    lines += ["", "Team strength (Elo rating; league average about 1500, home advantage worth 65 points):"]
+    lines += [f"  {p.home:28s} {p.elo[0]:.0f}", f"  {p.away:28s} {p.elo[1]:.0f}"]
+    lines += ["", "Recent chance creation, last 5 matches (shot-based xG per match):"]
     for side, team in [("home", p.home), ("away", p.away)]:
         xg_for, xg_against = p.xg_form[side]
         lines.append(f"  {team:28s} created {xg_for:.2f}, conceded {xg_against:.2f}")

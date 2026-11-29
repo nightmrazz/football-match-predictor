@@ -1,4 +1,4 @@
-"""Experiment: do shot-volume and shot-based xG features improve the models?
+"""Experiment: do extra feature sets (shot volume, shot-based xG, Elo ratings) improve the models?
 
 Decision rule, fixed before the first run:
     A feature set replaces the current one ("base") only if, on the VALIDATION season,
@@ -11,7 +11,7 @@ The current season (2026-27) is reported afterwards for information only: it pla
 in the decision.
 
 Usage:
-    python -m src.experiment_xg
+    python -m src.experiment_features
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def main() -> None:
     print("VALIDATION 2024-25 (trained on train) - this decides\n")
     results = run(train, val)
     tc.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    results.to_csv(tc.REPORTS_DIR / "xg_experiment_validation.csv")
+    results.to_csv(tc.REPORTS_DIR / "feature_experiment_validation.csv")
     print(results.astype(float).round(4).to_string())
 
     passed = results[(results["diff_vs_base"] < 0) & (results["ci_high"] < 0)]
@@ -76,7 +76,7 @@ def main() -> None:
         fit = features[features["split"].isin(["train", "validation"])]
         print(f"\nFor information only - current season 2026-27, {len(live)} matches (trained on train+validation)\n")
         info = run(fit, live)
-        info.to_csv(tc.REPORTS_DIR / "xg_experiment_live.csv")
+        info.to_csv(tc.REPORTS_DIR / "feature_experiment_live.csv")
         print(info[["poisson_log_loss", "poisson_accuracy", "logreg_log_loss", "diff_vs_base", "ci_low", "ci_high"]]
               .astype(float).round(4).to_string())
 

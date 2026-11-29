@@ -66,21 +66,31 @@ SHOT_STATS = {
     f"xg_against_{LONG_WINDOW}": ("xg_against", LONG_WINDOW),
 }
 
+XG_FEATURES = [n for n in SHOT_STATS if n.startswith("xg_")]
 BASE_FEATURES = list(TEAM_STATS) + list(VENUE_STATS) + OTHER_STATS
 FEATURE_SETS = {
     "base": BASE_FEATURES,
     "shots": BASE_FEATURES + [f"shots_for_{SHORT_WINDOW}", f"shots_against_{SHORT_WINDOW}"],
-    "xg": BASE_FEATURES + [n for n in SHOT_STATS if n.startswith("xg_")],
+    "xg": BASE_FEATURES + XG_FEATURES,
     "shots_xg": BASE_FEATURES + list(SHOT_STATS),
+    "elo": BASE_FEATURES + ["elo"],
+    "elo_xg": BASE_FEATURES + XG_FEATURES + ["elo"],
 }
-FEATURE_SET = "base"  # chosen on the validation season; see `python -m src.experiment_xg`
+FEATURE_SET = "elo_xg"  # chosen on the validation season; see `python -m src.experiment_features`
+
+# Elo ratings. Standard values from common practice, fixed in advance and NOT tuned on validation.
+ELO_START = 1500.0     # every team in the first season of the data
+ELO_K = 20.0           # update speed
+ELO_HOME = 65.0        # home advantage, in rating points
+ELO_CARRY = 0.8        # at a new season a rating keeps 80% of its distance from the mean (squad changes)
+ELO_PROMOTED_POOL = 3  # promoted/returning teams start at the mean final rating of last season's bottom 3
 
 
 def side_columns(names: list[str]) -> list[str]:
     return [f"{side}_{name}" for side in ("home", "away") for name in names]
 
 
-ALL_PER_TEAM_FEATURES = BASE_FEATURES + list(SHOT_STATS)
+ALL_PER_TEAM_FEATURES = BASE_FEATURES + list(SHOT_STATS) + ["elo"]
 PER_TEAM_FEATURES = FEATURE_SETS[FEATURE_SET]
 ALL_FEATURE_COLUMNS = side_columns(ALL_PER_TEAM_FEATURES)  # everything written to features.csv
 FEATURE_COLUMNS = side_columns(PER_TEAM_FEATURES)          # what the models use
@@ -127,6 +137,61 @@ def to_team_matches(matches: pd.DataFrame, xg_coefs: tuple[float, float]) -> pd.
     return long.sort_values(["Date", "match_id", "is_home"]).reset_index(drop=True)
 
 
+def _goal_margin_multiplier(margin: int) -> float:
+    """Bigger wins move ratings more (World Football Elo convention)."""
+    return 1.0 if margin <= 1 else 1.5 if margin == 2 else (11 + margin) / 8
+
+
+def compute_elo(matches: pd.DataFrame) -> pd.DataFrame:
+    """Pre-match Elo rating of both teams for every match, in long format (match_id, is_home, elo).
+
+    Ratings are recorded BEFORE a match updates them, so a match's own result never enters its
+    rating. Season-start adjustments use only seasons that are already finished. Rows without a
+    result (a future fixture) get a rating but cause no update.
+    """
+    ratings: dict[tuple[str, str], float] = {}
+    last_season: dict[tuple[str, str], str] = {}
+    seasons_seen: dict[str, list[str]] = {}
+    final_ratings: dict[tuple[str, str], list[float]] = {}  # (league, season) -> end-of-season ratings
+    rows = []
+
+    for m in matches.sort_values(["Date", "match_id"]).itertuples(index=False):
+        league, season = m.League, m.Season
+        seen = seasons_seen.setdefault(league, [])
+        if season not in seen:
+            if seen:  # snapshot the season that just ended, before any team of the new one plays
+                prev = seen[-1]
+                final_ratings[(league, prev)] = [r for (lg, _), r in ratings.items()
+                                                 if lg == league and last_season[(lg, _)] == prev]
+            seen.append(season)
+        prev = seen[-2] if len(seen) > 1 else None
+
+        pre = {}
+        for team in (m.HomeTeam, m.AwayTeam):
+            key = (league, team)
+            if last_season.get(key) != season:  # team's first match of this season in this league
+                if key in ratings and last_season[key] == prev:
+                    ratings[key] = ELO_START + ELO_CARRY * (ratings[key] - ELO_START)
+                elif prev is None:
+                    ratings[key] = ELO_START
+                else:  # promoted, or returning after one or more seasons away
+                    pool = sorted(final_ratings[(league, prev)])[:ELO_PROMOTED_POOL]
+                    ratings[key] = float(np.mean(pool))
+                last_season[key] = season
+            pre[team] = ratings[(league, team)]
+
+        rows += [(m.match_id, True, pre[m.HomeTeam]), (m.match_id, False, pre[m.AwayTeam])]
+        if pd.notna(m.FTHG) and pd.notna(m.FTAG):
+            hg, ag = int(m.FTHG), int(m.FTAG)
+            expected_home = 1 / (1 + 10 ** ((pre[m.AwayTeam] - pre[m.HomeTeam] - ELO_HOME) / 400))
+            actual_home = 1.0 if hg > ag else 0.5 if hg == ag else 0.0
+            delta = ELO_K * _goal_margin_multiplier(abs(hg - ag)) * (actual_home - expected_home)
+            ratings[(league, m.HomeTeam)] += delta
+            ratings[(league, m.AwayTeam)] -= delta
+
+    return pd.DataFrame(rows, columns=["match_id", "is_home", "elo"])
+
+
 def _past_mean(values: pd.Series, groups: list[pd.Series], window: int) -> pd.Series:
     """Mean of the previous `window` values within each group, excluding the current row."""
     return values.groupby(groups).transform(lambda s: s.shift(1).rolling(window, min_periods=1).mean())
@@ -149,10 +214,30 @@ def add_team_history(long: pd.DataFrame) -> pd.DataFrame:
     return long
 
 
+def _team_history_with_elo(matches: pd.DataFrame, xg_coefs: tuple[float, float]) -> pd.DataFrame:
+    long = add_team_history(to_team_matches(matches, xg_coefs))
+    return long.merge(compute_elo(matches), on=["match_id", "is_home"], how="left")
+
+
+def _fixture_league_season(history: pd.DataFrame, home: str, date: pd.Timestamp) -> tuple[str, str]:
+    """League and season a fixture on `date` belongs to, decided from earlier matches only.
+
+    Same season as the league's latest match if that was within 45 days (no summer break in
+    between; this also covers the COVID-delayed end of 2019-20), otherwise the next season.
+    """
+    played = history[(history["HomeTeam"] == home) | (history["AwayTeam"] == home)]
+    league = played["League"].iloc[-1] if len(played) else history["League"].iloc[-1]
+    last = history[history["League"] == league].iloc[-1]
+    if (date - last["Date"]).days <= 45:
+        return league, last["Season"]
+    nxt = int(last["Season"][2:])
+    return league, f"{nxt:02d}{(nxt + 1) % 100:02d}"
+
+
 def build_features(matches: pd.DataFrame, xg_coefs: tuple[float, float] | None = None) -> pd.DataFrame:
     """Return one row per match: identifiers, all pre-match features and targets."""
     matches = matches.sort_values(["Date", "match_id"]).reset_index(drop=True)
-    long = add_team_history(to_team_matches(matches, xg_coefs or fit_shot_xg(matches)))
+    long = _team_history_with_elo(matches, xg_coefs or fit_shot_xg(matches))
 
     per_team = long.set_index(["match_id", "is_home"])[ALL_PER_TEAM_FEATURES]
     home = per_team.xs(True, level="is_home").add_prefix("home_")
@@ -177,15 +262,16 @@ def features_for_fixture(matches: pd.DataFrame, home: str, away: str, date: pd.T
     training features, so a fixture's features equal those of the real match if it happened.
     """
     history = matches[matches["Date"] < date]
+    league, season = _fixture_league_season(history, home, date)
     result_cols = ["FTHG", "FTAG", "HST", "AST", "HS", "AS"]
     fixture = pd.DataFrame([{
-        "match_id": int(matches["match_id"].max()) + 1, "Date": date,
+        "match_id": int(matches["match_id"].max()) + 1, "Date": date, "League": league, "Season": season,
         "HomeTeam": home, "AwayTeam": away,
         # Result unknown before kickoff. It's never read: features are shifted, and the fixture is the last row.
         **{c: pd.NA for c in result_cols},
     }]).astype({c: history[c].dtype for c in result_cols})
     coefs = xg_coefs or fit_shot_xg(matches)
-    long = add_team_history(to_team_matches(pd.concat([history, fixture], ignore_index=True), coefs))
+    long = _team_history_with_elo(pd.concat([history, fixture], ignore_index=True), coefs)
     per_team = long[long["match_id"] == fixture.loc[0, "match_id"]].set_index("is_home")[ALL_PER_TEAM_FEATURES]
     row = pd.concat([per_team.loc[True].add_prefix("home_"), per_team.loc[False].add_prefix("away_")])
     return row[ALL_FEATURE_COLUMNS].to_frame().T.astype(float)

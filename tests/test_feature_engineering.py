@@ -176,3 +176,69 @@ def test_real_feature_file():
     for side in ("home", "away"):
         no_history = later[f"{side}_hist_matches"] == 0
         assert later.loc[~no_history, f"{side}_ppg_5"].notna().all()
+
+
+# --------------------------------------------------------------------------- Elo ratings
+
+
+def _seasons(*parts):
+    """Concatenate make_matches() blocks from different seasons with unique match ids."""
+    frames, offset = [], 0
+    for season, rows in parts:
+        df = make_matches(rows, season=season)
+        df["match_id"] += offset
+        offset += len(df)
+        frames.append(df)
+    return pd.concat(frames, ignore_index=True)
+
+
+def _home_win_delta(home_elo, away_elo, margin=1):
+    expected = 1 / (1 + 10 ** ((away_elo - home_elo - fe.ELO_HOME) / 400))
+    return fe.ELO_K * fe._goal_margin_multiplier(margin) * (1 - expected)
+
+
+def test_elo_is_pre_match_and_updates_after_result():
+    df = make_matches([("2015-08-08", "A", "B", 1, 0), ("2015-08-15", "A", "B", 0, 0)])
+    out = fe.build_features(df, XG_COEFS)
+    assert out.loc[0, "home_elo"] == out.loc[0, "away_elo"] == fe.ELO_START  # own result not included
+    d = _home_win_delta(fe.ELO_START, fe.ELO_START)
+    assert out.loc[1, "home_elo"] == pytest.approx(fe.ELO_START + d)
+    assert out.loc[1, "away_elo"] == pytest.approx(fe.ELO_START - d)
+
+
+def test_elo_new_season_regresses_and_rates_promoted_teams_like_last_seasons_bottom():
+    df = _seasons(
+        ("1415", [("2014-08-16", "A", "B", 3, 0), ("2014-08-17", "C", "D", 1, 1)]),
+        ("1516", [("2015-08-08", "A", "E", 1, 1)]),  # E is promoted
+    )
+    out = fe.build_features(df, XG_COEFS).set_index("match_id")
+    d_ab = _home_win_delta(fe.ELO_START, fe.ELO_START, margin=3)
+    expected_draw = 1 / (1 + 10 ** (-fe.ELO_HOME / 400))
+    d_cd = fe.ELO_K * (0.5 - expected_draw)
+    finals = sorted([fe.ELO_START + d_ab, fe.ELO_START - d_ab, fe.ELO_START + d_cd, fe.ELO_START - d_cd])
+    assert out.loc[2, "home_elo"] == pytest.approx(fe.ELO_START + fe.ELO_CARRY * d_ab)
+    assert out.loc[2, "away_elo"] == pytest.approx(np.mean(finals[:fe.ELO_PROMOTED_POOL]))
+
+
+def test_elo_returning_team_does_not_keep_an_old_rating():
+    df = _seasons(
+        ("1415", [("2014-08-16", "C", "A", 5, 0), ("2014-08-17", "B", "D", 0, 0)]),
+        ("1516", [("2015-08-08", "A", "B", 2, 0), ("2015-08-09", "D", "E", 1, 0)]),  # C absent
+        ("1617", [("2016-08-13", "C", "A", 0, 0)]),  # C returns after a season away
+    )
+    out = fe.build_features(df, XG_COEFS).set_index("match_id")
+    pre_c = out.loc[4, "home_elo"]
+    assert pre_c < fe.ELO_START  # its strong 2014-15 rating was not carried over
+
+
+def test_fixture_at_season_start_matches_training_elo():
+    df = _seasons(
+        ("1415", [("2014-08-16", "A", "B", 3, 0), ("2014-08-17", "C", "D", 1, 1)]),
+        ("1516", [("2015-08-08", "A", "E", 1, 1), ("2015-08-15", "E", "B", 2, 1)]),
+    )
+    expected = fe.build_features(df, XG_COEFS).set_index("match_id")
+    for i in (2, 3):
+        m = df.loc[i]
+        got = fe.features_for_fixture(df, m["HomeTeam"], m["AwayTeam"], m["Date"], XG_COEFS).iloc[0]
+        assert got["home_elo"] == pytest.approx(expected.loc[i, "home_elo"])
+        assert got["away_elo"] == pytest.approx(expected.loc[i, "away_elo"])

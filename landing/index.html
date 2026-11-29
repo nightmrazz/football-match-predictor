@@ -277,11 +277,11 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
       <div>
         <p class="eyebrow">Премьер-лига · Ла Лига · с 2014-15</p>
         <h1>Вероятности исхода, ожидаемые голы и <em>самый вероятный счёт</em> матча</h1>
-        <p class="lede">Модель машинного обучения на реальных результатах 9&nbsp;279 матчей. Выберите две команды, скопируйте команду и запустите прогноз у себя.</p>
+        <p class="lede">Модель машинного обучения на реальных результатах 9&nbsp;359 матчей. Выберите две команды, скопируйте команду и запустите прогноз у себя.</p>
         <ul class="facts">
-          <li><b class="num">50,4%</b><span>угаданных исходов на тестовом сезоне</span></li>
-          <li><b class="num">−4,8%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">63</b><span>автотеста, включая проверку утечки данных</span></li>
+          <li><b class="num">51,2%</b><span>угаданных исходов на тестовом сезоне</span></li>
+          <li><b class="num">−5,5%</b><span>log loss относительно базовой модели</span></li>
+          <li><b class="num">67</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Собрать прогноз</a>
@@ -327,7 +327,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
           </div>
           <button type="button" class="btn btn-ghost" id="clear-date" hidden>Очистить</button>
         </div>
-        <p class="hint" id="date-hint">Без даты прогноз учитывает все результаты по 21.10.2026. С датой — только матчи до неё, чтобы сравнить прогноз с реальным счётом.</p>
+        <p class="hint" id="date-hint">Без даты прогноз учитывает все результаты по 23.11.2026. С датой — только матчи до неё, чтобы сравнить прогноз с реальным счётом.</p>
         <div id="date-msg" aria-live="polite"></div>
 
         <div class="term">
@@ -350,22 +350,22 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
       <div class="example">
         <div class="example-head">
           <h2 id="example-title">Так выглядит результат</h2>
-          <span class="caption">Реальный вывод программы, данные по 21.10.2026</span>
+          <span class="caption">Реальный вывод программы, данные по 23.11.2026</span>
         </div>
         <h3>Arsenal (дома) — Chelsea</h3>
         <div class="prob" role="list" aria-label="Вероятности исхода">
-          <div class="prob-row" role="listitem"><span>Победа Arsenal</span><div class="bar"><i style="width:65.2%"></i></div><b>65,2%</b></div>
-          <div class="prob-row" role="listitem"><span>Ничья</span><div class="bar"><i class="d" style="width:19.8%"></i></div><b>19,8%</b></div>
-          <div class="prob-row" role="listitem"><span>Победа Chelsea</span><div class="bar"><i class="a" style="width:15%"></i></div><b>15,0%</b></div>
+          <div class="prob-row" role="listitem"><span>Победа Arsenal</span><div class="bar"><i style="width:67.2%"></i></div><b>67,2%</b></div>
+          <div class="prob-row" role="listitem"><span>Ничья</span><div class="bar"><i class="d" style="width:19.5%"></i></div><b>19,5%</b></div>
+          <div class="prob-row" role="listitem"><span>Победа Chelsea</span><div class="bar"><i class="a" style="width:13.3%"></i></div><b>13,3%</b></div>
         </div>
-        <div class="xg"><span><b>2,11</b>ожидаемых гола Arsenal</span><span><b>0,90</b>ожидаемых гола Chelsea</span></div>
+        <div class="xg"><span><b>2,09</b>ожидаемых гола Arsenal</span><span><b>0,81</b>ожидаемых гола Chelsea</span></div>
       </div>
       <div class="example">
         <h3>Вероятности точного счёта</h3>
         <div class="matrix-wrap">
           <table class="matrix" id="matrix" aria-describedby="matrix-caption"></table>
         </div>
-        <p class="caption" id="matrix-caption">Строки — голы Arsenal, столбцы — голы Chelsea. Рамкой отмечен самый вероятный счёт, 2:0. Даже у него шанс всего около 11%: ожидаемые голы — это среднее, а не прогноз точного счёта.</p>
+        <p class="caption" id="matrix-caption">Строки — голы Arsenal, столбцы — голы Chelsea. Рамкой отмечен самый вероятный счёт, 2:0. Даже у него шанс всего около 12%: ожидаемые голы — это среднее, а не прогноз точного счёта.</p>
       </div>
     </div>
   </section>
@@ -378,7 +378,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
       </div>
       <ol class="steps">
         <li><h3>Данные</h3><p>Результаты и удары по воротам с football-data.co.uk. Каждый файл проверяется: счёт совпадает с исходом, нет дублей, 380 матчей в сезоне.</p></li>
-        <li><h3>Признаки</h3><p>Форма за 5 и 20 матчей, голы, удары в створ, домашняя и выездная форма. Только по матчам <em>до</em> прогнозируемого: это проверяет отдельный тест.</p></li>
+        <li><h3>Признаки</h3><p>Рейтинг Эло, форма за 5 и 20 матчей, голы, удары в створ и xG по ним, домашняя и выездная форма. Только по матчам <em>до</em> прогнозируемого: это проверяет отдельный тест.</p></li>
         <li><h3>Модель голов</h3><p>Пуассоновская регрессия предсказывает ожидаемые голы каждой команды. Выбрана на сезоне 2024-25 из пяти моделей, включая XGBoost.</p></li>
         <li><h3>Матрица счетов</h3><p>Из ожидаемых голов строится вероятность каждого счёта от 0:0 до 10:10. Её сумма даёт шансы на победу, ничью и поражение.</p></li>
       </ol>
@@ -399,15 +399,16 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
             <thead><tr><th scope="col">Модель</th><th scope="col">Log loss</th><th scope="col">RPS</th><th scope="col">Угадано исходов</th></tr></thead>
             <tbody>
               <tr><td>Частоты исходов (базовая)</td><td>1,066</td><td>0,226</td><td>45,8%</td></tr>
-              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,015</td><td>0,208</td><td>50,4%</td></tr>
-              <tr><td>Logistic Regression</td><td>1,018</td><td>0,209</td><td>50,5%</td></tr>
-              <tr><td>Random Forest</td><td>1,012</td><td>0,207</td><td>50,7%</td></tr>
-              <tr><td>XGBoost</td><td>1,015</td><td>0,208</td><td>49,7%</td></tr>
+              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,007</td><td>0,206</td><td>51,2%</td></tr>
+              <tr><td>Logistic Regression</td><td>1,013</td><td>0,207</td><td>52,0%</td></tr>
+              <tr><td>Random Forest</td><td>1,002</td><td>0,204</td><td>50,0%</td></tr>
+              <tr><td>XGBoost</td><td>1,007</td><td>0,206</td><td>49,9%</td></tr>
             </tbody>
           </table>
         </div>
         <ul class="findings">
-          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,051, 95% интервал [−0,074; −0,027].</span></li>
+          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,059, 95% интервал [−0,084; −0,032].</span></li>
+          <li><b>Рейтинги Эло помогли</b><span>Улучшение log loss около 0,01 на каждом из трёх сезонов, которые модель не видела.</span></li>
           <li><b>Сложнее не значит точнее</b><span>Разница между четырьмя моделями в пределах статистического шума.</span></li>
           <li><b>Ничью угадать нельзя</b><span>Её средняя вероятность верная (24% против 26%), но ни в одном матче она не самая вероятная.</span></li>
           <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 14% матчей.</span></li>
@@ -453,7 +454,7 @@ python -m src.final_evaluation</code></pre>
         </div>
         <div class="run-step">
           <h3>Проверить, что всё работает</h3>
-          <p>63 теста: данные, хронология, утечка признаков, вероятности, неизвестные команды.</p>
+          <p>67 тестов: данные, хронология, утечка признаков, вероятности, неизвестные команды.</p>
           <div class="term">
             <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-test"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
             <pre><code id="cmd-test">python -m pytest</code></pre>
@@ -480,7 +481,7 @@ python -m src.final_evaluation</code></pre>
 
 <footer>
   <div class="wrap">
-    <p>Данные: <a href="https://www.football-data.co.uk" target="_blank" rel="noopener">football-data.co.uk</a>. Сезоны 2014-15 — 2026-27, обновлено 21.10.2026.</p>
+    <p>Данные: <a href="https://www.football-data.co.uk" target="_blank" rel="noopener">football-data.co.uk</a>. Сезоны 2014-15 — 2026-27, обновлено 23.11.2026.</p>
     <p>Учебный ML-проект. Прогнозы не являются гарантией результата.</p>
   </div>
 </footer>
@@ -603,9 +604,9 @@ python -m src.final_evaluation</code></pre>
     });
   });
 
-  // Score matrix for the example, computed from the model's expected goals (2.11 and 0.90).
+  // Score matrix for the example, computed from the model's expected goals (2.09 and 0.81).
   const pmf = (k, l) => { let f = 1; for (let i = 2; i <= k; i++) f *= i; return Math.exp(-l) * l ** k / f; };
-  const LH = 2.11, LA = 0.90, N = 5, MAX = 10;
+  const LH = 2.09, LA = 0.81, N = 5, MAX = 10;
   let total = 0; const full = [];
   for (let i = 0; i <= MAX; i++) { full[i] = []; for (let j = 0; j <= MAX; j++) { full[i][j] = pmf(i, LH) * pmf(j, LA); total += full[i][j]; } }
   let best = [0, 0];
