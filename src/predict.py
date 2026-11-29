@@ -10,6 +10,9 @@ last `python -m src.data_loader update`, as if the match were played next. It kn
 transfers, injuries or line-ups.
 With --date, features use only matches before that date (a retrospective prediction). If the
 fixture really happened, the actual result is shown for comparison.
+
+Predictions of matches not yet in the data are added to the prediction journal
+(reports/prediction_journal.csv; score them later with `python -m src.journal`). Use --no-log to skip.
 """
 
 from __future__ import annotations
@@ -162,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--away", help="Away team")
     parser.add_argument("--date", help="YYYY-MM-DD: only use matches before this date (retrospective prediction)")
     parser.add_argument("--list-teams", action="store_true", help="List supported team names and exit")
+    parser.add_argument("--no-log", action="store_true", help="Don't add this prediction to the journal")
     args = parser.parse_args(argv)
 
     matches = load_processed()
@@ -175,10 +179,17 @@ def main(argv: list[str] | None = None) -> int:
     if not args.home or not args.away:
         parser.error("--home and --away are required (or use --list-teams)")
     try:
-        print(format_prediction(predict_match(args.home, args.away, args.date, matches), matches))
+        prediction = predict_match(args.home, args.away, args.date, matches)
     except (PredictionError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
+    print(format_prediction(prediction, matches))
+    last_date = matches["Date"].max()
+    if not args.no_log and prediction.as_of > last_date:  # retrospective predictions are never logged
+        from src.journal import JOURNAL_FILE, log_prediction
+        log_prediction(prediction, last_date, team_league(matches, prediction.home, prediction.as_of)[0])
+        print(f"\nSaved to the prediction journal ({JOURNAL_FILE.name}); "
+              "after the match run `python -m src.journal` to score it.")
     return 0
 
 

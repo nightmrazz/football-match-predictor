@@ -132,16 +132,13 @@ football-match-predictor/
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
 │   ├── experiment_lineups.py   # line-up experiment on 2015/16
 │   ├── benchmark_odds.py       # comparison with bookmaker probabilities (odds are never features)
-│   └── predict.py              # command-line prediction interface
-├── tests/
-│   ├── test_data_loader.py
-│   ├── test_feature_engineering.py
-│   ├── test_models.py
-│   └── test_predict.py
+│   ├── predict.py              # command-line prediction interface
+│   └── journal.py              # prediction journal: log forecasts, score them after the matches
+├── tests/            # one test file per module (test_data_loader.py, test_predict.py, ...)
 ├── site/             # website: index.html, styles.css, app.js (data/model.json is generated)
 ├── .github/workflows/site.yml  # weekly rebuild and deploy to GitHub Pages
 ├── models/           # trained artifacts (git-ignored)
-├── reports/          # figures and result tables
+├── reports/          # figures, result tables, prediction_journal.csv
 ├── requirements.txt
 └── pytest.ini
 ```
@@ -608,6 +605,29 @@ training features exactly.
   suggestions, e.g. `Man Utd` → `Man United`), a team playing itself, and teams from different leagues. The CLI warns
   when a team's most recent match in the data is more than 180 days old (e.g. relegated teams).
 
+### Prediction journal
+
+A few matches say almost nothing about a model: even a model that only gets half the outcomes right
+picks 2 of 3 correctly about 40% of the time. So every prediction of a match that isn't in the data yet is
+appended to `reports/prediction_journal.csv` (use `--no-log` to skip). After the results come in:
+
+```bash
+python -m src.data_loader update
+python -m src.journal
+```
+
+The journal stores `data_through`, the last match date in the data used for the prediction. Each prediction is
+matched to the first real fixture with the same home and away team **after** that date, so the match's own result
+can't have been in the input. If a fixture was predicted several times, only the prediction with the most recent
+data counts. Retrospective predictions (`--date` inside the data) are never logged.
+
+For each match the report shows the probability the model gave to what actually happened, the same probability
+from the early bookmaker odds (margin removed), whether the most likely outcome came true, and log loss / RPS.
+Below 20 matches it says the differences are mostly luck. From 20 matches on it adds a 95% bootstrap interval
+for the log loss. Rows marked `backfill` were written after the matches from predictions made before them,
+with the same data (`data_through` shows the date). The weekly update script (`scripts/update.ps1`) also writes
+the journal report to `reports/update.log`.
+
 ## Website
 
 **https://nightmrazz.github.io/football-match-predictor/**
@@ -636,7 +656,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-78 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+83 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
