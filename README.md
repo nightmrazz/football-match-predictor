@@ -129,6 +129,7 @@ football-match-predictor/
 │   ├── final_evaluation.py     # one-time test-season evaluation, saves final models
 │   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
 │   ├── experiment_improvements.py  # tuned Elo, season progress, Dixon-Coles (all rejected)
+│   ├── experiment_leagues.py   # training on five leagues instead of two (rejected)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
 │   ├── experiment_lineups.py   # line-up experiment on 2015/16
@@ -380,6 +381,33 @@ score matrix is known to underestimate low-scoring draws. Three fixes were teste
 - **Draws.** Validation 2024-25 had 25.0% draws against 22.8% predicted. On the inner hold-out the gap is only
   0.6 points (24.0% vs 23.4%), and the draw rate moves between 22.8% and 26.2% from season to season. So the
   validation shortfall looks like that season's variation, not a systematic bias.
+
+### Five leagues instead of two (rejected)
+
+More training data could estimate the coefficients (how much form, Elo and xG matter) more precisely. So
+`python -m src.experiment_leagues` adds 12,469 matches from the Bundesliga, Serie A and Ligue 1, same source,
+2014-15 to 2025-26. Predictions are still only for the Premier League and La Liga: the extra leagues are used for
+fitting and never scored.
+
+- **Storage.** The extra files go to `data/external/football-data/` (git-ignored).
+- **Features.** They are built by the same code on all five leagues. Elo is per league and rolling statistics are
+  per team, so the script checks that the Premier League / La Liga features are identical to the current ones.
+- **Variant choice.** On the train seasons only (fitted on 2015-16..2021-22, scored on 2022-23..2023-24),
+  `five_leagues` and `five_leagues_ids` (plus one indicator per league, as leagues differ in goals per game) were
+  compared. The better one was then judged once on validation with the usual rule.
+
+| Stage | Two leagues (current) | Five leagues | Five leagues + league indicators |
+|---|---|---|---|
+| Inner hold-out 2022-24, 1,520 matches | 0.9654 | 0.9643 | **0.9642** (goes forward) |
+| Validation 2024-25, 760 matches | 0.9729 | | 0.9733: +0.0004 [-0.0022, +0.0029] |
+
+**Not adopted.** The small inner gain (0.001) vanished on validation, for both the Premier League
+(0.9716 → 0.9717) and La Liga (0.9741 → 0.9748). For information only: on the current season (239 matches) the
+five-league model was better by 0.0045, but the interval [-0.0094, +0.0004] includes 0, and this season plays no
+part in decisions.
+
+The conclusion of the last two experiments: with about 7,000 training matches the 36 coefficients are already
+well estimated. The model is limited by what its features can see, not by the amount of data.
 
 ### Line-up experiment (StatsBomb Open Data, 2015/16)
 
@@ -686,7 +714,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-87 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+89 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
