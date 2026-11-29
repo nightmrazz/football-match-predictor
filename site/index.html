@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Football Match Predictor</title>
+<meta name="description" content="Вероятности исхода, ожидаемые голы и самый вероятный счёт для матчей АПЛ и Ла Лиги. Прогноз считается прямо в браузере.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect x='1' y='4' width='24' height='18' rx='2' fill='%23047857'/%3E%3Cline x1='13' y1='4' x2='13' y2='22' stroke='white' stroke-width='1.6'/%3E%3Ccircle cx='13' cy='13' r='3.2' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo:wght@500;600;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Перейти к содержимому</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Football Match Predictor, в начало">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="4" width="24" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="13" y1="4" x2="13" y2="22" stroke="currentColor" stroke-width="1.6"/><circle cx="13" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1" y="9" width="4" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="21" y="9" width="4" height="8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      Match Predictor
+    </a>
+    <nav aria-label="Разделы">
+      <ul>
+        <li><a href="#predict">Прогноз</a></li>
+        <li><a href="#how">Как работает</a></li>
+        <li><a href="#results">Результаты</a></li>
+        <li><a href="#run">Запуск</a></li>
+        <li><a href="#limits">Ограничения</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">Премьер-лига · Ла Лига · с 2014-15</p>
+        <h1>Вероятности исхода, ожидаемые голы и <em>самый вероятный счёт</em> матча</h1>
+        <p class="lede">Модель машинного обучения на реальных результатах матчей с 2014 года. Выберите две команды — прогноз посчитается прямо в браузере.</p>
+        <ul class="facts">
+          <li><b class="num">51,2%</b><span>угаданных исходов на тестовом сезоне</span></li>
+          <li><b class="num">−5,5%</b><span>log loss относительно базовой модели</span></li>
+          <li><b class="num">70</b><span>автотестов, включая проверку утечки данных</span></li>
+        </ul>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
+          <a class="btn btn-ghost" href="https://github.com/nightmrazz/football-match-predictor" target="_blank" rel="noopener">Код на GitHub</a>
+        </div>
+      </div>
+
+      <form class="builder" id="predict" aria-labelledby="builder-title" novalidate>
+        <div class="builder-head">
+          <h2 id="builder-title">Прогноз матча</h2>
+          <span class="caption" id="data-date">Загружаем модель…</span>
+        </div>
+
+        <fieldset>
+          <legend>Лига</legend>
+          <div class="segmented">
+            <input type="radio" name="league" id="league-e0" value="E0" checked>
+            <label for="league-e0">Премьер-лига</label>
+            <input type="radio" name="league" id="league-sp1" value="SP1">
+            <label for="league-sp1">Ла Лига</label>
+          </div>
+          <p class="hint">Модель сравнивает только команды одной лиги.</p>
+        </fieldset>
+
+        <div class="teams">
+          <div class="field">
+            <label for="home">Хозяева</label>
+            <select id="home" disabled></select>
+          </div>
+          <button type="button" class="swap" id="swap" aria-label="Поменять хозяев и гостей местами" title="Поменять местами" disabled>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
+          </button>
+          <div class="field">
+            <label for="away">Гости</label>
+            <select id="away" disabled></select>
+          </div>
+        </div>
+
+        <div class="result" id="result" aria-live="polite" aria-busy="true">
+          <p class="status" id="status">Загружаем модель и данные команд…</p>
+          <noscript><p class="status error">Для прогноза нужен JavaScript.</p></noscript>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section id="scores" aria-labelledby="scores-title">
+    <div class="wrap results-grid">
+      <div class="example">
+        <div class="section-head">
+          <p class="eyebrow">Точный счёт</p>
+          <h2 id="scores-title">Вероятность каждого счёта</h2>
+          <p>Из ожидаемых голов строится таблица вероятностей всех счетов. Ожидаемые голы — это среднее по множеству воображаемых повторов матча, а не прогноз точного счёта.</p>
+        </div>
+      </div>
+      <div class="example">
+        <div class="matrix-wrap">
+          <table class="matrix" id="matrix" aria-describedby="matrix-caption"></table>
+        </div>
+        <p class="caption" id="matrix-caption"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Как работает</p>
+        <h2 id="how-title">Четыре шага от сырых данных к прогнозу</h2>
+      </div>
+      <ol class="steps">
+        <li><h3>Данные</h3><p>Результаты и удары по воротам с football-data.co.uk. Каждый файл проверяется: счёт совпадает с исходом, нет дублей, 380 матчей в сезоне. Обновление — каждую неделю автоматически.</p></li>
+        <li><h3>Признаки</h3><p>Рейтинг Эло, форма за 5 и 20 матчей, голы, удары в створ и xG по ним, домашняя и выездная форма. Только по матчам <em>до</em> прогнозируемого: это проверяет отдельный тест.</p></li>
+        <li><h3>Модель голов</h3><p>Пуассоновская регрессия предсказывает ожидаемые голы каждой команды. Её коэффициенты загружаются на эту страницу, и прогноз считается у вас в браузере.</p></li>
+        <li><h3>Матрица счетов</h3><p>Из ожидаемых голов строится вероятность каждого счёта от 0:0 до 10:10. Её сумма даёт шансы на победу, ничью и поражение.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="results-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Результаты</p>
+        <h2 id="results-title">Проверка на сезоне, на котором модель не обучалась</h2>
+        <p>Сезон 2025-26, 760 матчей. Чем меньше log loss, тем точнее вероятности.</p>
+      </div>
+      <div class="results-grid">
+        <div class="table-wrap">
+          <table>
+            <caption class="visually-hidden">Метрики моделей на тестовом сезоне 2025-26</caption>
+            <thead><tr><th scope="col">Модель</th><th scope="col">Log loss</th><th scope="col">RPS</th><th scope="col">Угадано исходов</th></tr></thead>
+            <tbody>
+              <tr><td>Частоты исходов (базовая)</td><td>1,066</td><td>0,226</td><td>45,8%</td></tr>
+              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,007</td><td>0,206</td><td>51,2%</td></tr>
+              <tr><td>Logistic Regression</td><td>1,013</td><td>0,207</td><td>52,0%</td></tr>
+              <tr><td>Random Forest</td><td>1,002</td><td>0,204</td><td>50,0%</td></tr>
+              <tr><td>XGBoost</td><td>1,007</td><td>0,206</td><td>49,9%</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="findings">
+          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,059, 95% интервал [−0,084; −0,032].</span></li>
+          <li><b>Рейтинги Эло помогли</b><span>Улучшение log loss около 0,01 на каждом из трёх сезонов, на которых модель не обучалась.</span></li>
+          <li><b>Сложнее не значит точнее</b><span>Разница между четырьмя моделями в пределах статистического шума.</span></li>
+          <li><b>Ничью угадать нельзя</b><span>Её средняя вероятность верная (24% против 26%), но ни в одном матче она не самая вероятная.</span></li>
+          <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 14% матчей.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="run" aria-labelledby="run-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Запуск</p>
+        <h2 id="run-title">Запустить у себя</h2>
+        <p>Нужен Python 3.13. Команды выполняются в папке проекта. Пример для Windows PowerShell; на macOS и Linux окружение включается командой <code>source .venv/bin/activate</code>. В командной строке есть и то, чего нет на сайте: прогноз на прошедшую дату с реальным счётом.</p>
+      </div>
+      <div class="run-grid">
+        <div class="run-step">
+          <h3>Установить зависимости</h3>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-setup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-setup">git clone https://github.com/nightmrazz/football-match-predictor.git
+cd football-match-predictor
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Скачать данные и обучить модели</h3>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-train"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-train">python -m src.data_loader update
+python -m src.train_classifier
+python -m src.train_goals_model
+python -m src.final_evaluation</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Этот же прогноз в командной строке</h3>
+          <p>Команда для пары, выбранной выше.</p>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-predict"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-predict">python -m src.predict --home "Arsenal" --away "Chelsea"</code></pre>
+          </div>
+        </div>
+        <div class="run-step">
+          <h3>Проверить, что всё работает</h3>
+          <p>70 тестов: данные, хронология, утечка признаков, вероятности, совпадение сайта и командной строки.</p>
+          <div class="term">
+            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-test"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
+            <pre><code id="cmd-test">python -m pytest</code></pre>
+          </div>
+        </div>
+      </div>
+      <p class="visually-hidden" id="copy-status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="limits" aria-labelledby="limits-title">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Ограничения</p>
+        <h2 id="limits-title">Что модель не знает</h2>
+      </div>
+      <ul class="limits">
+        <li><h3>Составы и трансферы</h3><p>Только результаты матчей и удары. Травмы, дисквалификации, смена тренера и составы не учитываются.</p></li>
+        <li><h3>Кубки и еврокубки</h3><p>В данных только матчи лиги, поэтому усталость после еврокубков модель не видит.</p></li>
+        <li><h3>Не для ставок</h3><p>Нет сравнения с коэффициентами букмекеров. Прогноз — вероятностная оценка, а не гарантия результата.</p></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Данные: <a href="https://www.football-data.co.uk" target="_blank" rel="noopener">football-data.co.uk</a>. <span id="footer-date"></span></p>
+    <p>Учебный ML-проект · <a href="https://github.com/nightmrazz/football-match-predictor" target="_blank" rel="noopener">исходный код</a>. Прогнозы не являются гарантией результата.</p>
+  </div>
+</footer>
+</body>
+</html>

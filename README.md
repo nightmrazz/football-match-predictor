@@ -16,6 +16,11 @@ It picks the winner in 51.2% of matches, vs 45.8% for "always home win". Logisti
 perform within noise of each other. Draws are never the single most likely outcome, and exact scores are right in only
 ~14% of matches. Adding Elo ratings improved log loss by about 0.01 on each of three seasons the models never trained on.
 
+**Try it online: https://nightmrazz.github.io/football-match-predictor/** — pick two teams and the prediction is
+computed in your browser. The site is rebuilt every week from the latest results.
+
+Or from the command line:
+
 ```bash
 python -m src.predict --home "Arsenal" --away "Chelsea"
 ```
@@ -123,12 +128,15 @@ football-match-predictor/
 │   ├── train_goals_model.py    # Poisson goals models + score matrix
 │   ├── final_evaluation.py     # one-time test-season evaluation, saves final models
 │   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
+│   ├── export_web.py           # exports team features + model coefficients for the website
 │   └── predict.py              # command-line prediction interface
 ├── tests/
 │   ├── test_data_loader.py
 │   ├── test_feature_engineering.py
 │   ├── test_models.py
 │   └── test_predict.py
+├── site/             # website: index.html, styles.css, app.js (data/model.json is generated)
+├── .github/workflows/site.yml  # weekly rebuild and deploy to GitHub Pages
 ├── models/           # trained artifacts (git-ignored)
 ├── reports/          # figures and result tables
 ├── requirements.txt
@@ -506,13 +514,35 @@ training features exactly.
   suggestions, e.g. `Man Utd` → `Man United`), a team playing itself, and teams from different leagues. The CLI warns
   when a team's most recent match in the data is more than 180 days old (e.g. relegated teams).
 
+## Website
+
+**https://nightmrazz.github.io/football-match-predictor/**
+
+The site makes the same predictions as the CLI, computed in the browser. The primary model is a Poisson regression
+(median imputation → standardisation → `exp(intercept + coef · x)` per side), so its parameters fit in a 16 KB JSON file.
+Every feature belongs to one team, never to the pairing, so the export stores two vectors per team (playing at home,
+playing away), and the page combines any two of them and builds the score matrix.
+
+```bash
+python -m src.export_web
+```
+
+`tests/test_export_web.py` checks that predictions computed from the exported JSON equal the CLI's (to 1e-5). Locally,
+serve the folder with `python -m http.server --directory site` and open http://localhost:8000.
+
+**Weekly updates in the cloud.** `.github/workflows/site.yml` runs every Tuesday at 06:00 UTC (and on every push to
+`main`). It downloads fresh results, rebuilds features, retrains the models, runs all tests, exports the model and
+deploys the site to GitHub Pages. A failed test stops the deploy, so the live site keeps its last good version. Raw data
+is downloaded during the build and never committed. The site only offers "as if played next" predictions; retrospective
+predictions for a past date (`--date`) stay in the CLI.
+
 ## Running tests
 
 ```bash
 python -m pytest -v
 ```
 
-67 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+70 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

@@ -1,0 +1,73 @@
+# Weekly rebuild of the website: fresh results -> features -> models -> tests -> exported model -> GitHub Pages.
+# Raw data is downloaded during the build and never committed (football-data.co.uk has no redistribution licence).
+name: Update and deploy site
+
+on:
+  schedule:
+    - cron: "0 6 * * 2"   # Tuesdays 06:00 UTC, after the weekend's results are published
+  workflow_dispatch:       # "Run workflow" button on the Actions tab
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Complete seasons never change, so they are cached; the current season is always re-downloaded.
+      - name: Cache complete seasons
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: raw-${{ hashFiles('src/data_loader.py') }}-${{ github.run_id }}
+          restore-keys: raw-${{ hashFiles('src/data_loader.py') }}-
+
+      - name: Download results and build features
+        run: python -m src.data_loader update
+
+      - name: Train models
+        run: |
+          python -m src.train_classifier
+          python -m src.train_goals_model
+          python -m src.final_evaluation
+
+      - name: Run tests
+        run: python -m pytest -q -p no:warnings
+
+      - name: Export model for the website
+        run: python -m src.export_web
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
