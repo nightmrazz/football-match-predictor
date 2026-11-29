@@ -131,6 +131,7 @@ football-match-predictor/
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
 │   ├── experiment_lineups.py   # line-up experiment on 2015/16
+│   ├── benchmark_odds.py       # comparison with bookmaker probabilities (odds are never features)
 │   └── predict.py              # command-line prediction interface
 ├── tests/
 │   ├── test_data_loader.py
@@ -535,6 +536,46 @@ Paired bootstrap on test matches (95% interval of the log-loss difference; negat
   goals averaged 1.51 / 1.21, vs actual 1.55 / 1.17. See `reports/figures/calibration_test.png`.
 - Draw recall is again 0 (197 draws, none predicted as the single most likely outcome).
 
+## Comparison with the betting market
+
+```bash
+python -m src.benchmark_odds
+```
+
+Betting odds are never model inputs. Here they serve only as a yardstick, because market prices are the strongest
+public forecast there is. Market probabilities use the average odds across bookmakers from the raw football-data.co.uk
+files, with the bookmaker's margin (6.1% on average) removed proportionally:
+- **early odds** are collected a few days before the match, roughly when this model's prediction would be made;
+- **closing odds** are taken just before kickoff, after line-ups and late news.
+
+| Source | Test 2025-26 log loss | Accuracy | Current 2026-27 log loss | Accuracy |
+|---|---|---|---|---|
+| This model | 1.007 | 51.2% | 1.002 | 47.7% |
+| Market, early odds | **0.990** | 52.0% | **0.969** | 52.3% |
+| Market, closing odds | **0.988** | 52.0% | **0.963** | 52.7% |
+| 50/50 blend of model and early market | 0.995 | 50.7% | 0.981 | 49.8% |
+
+Paired bootstrap, 95% intervals of the log-loss difference:
+
+| Comparison | Test 2025-26 | Current 2026-27 |
+|---|---|---|
+| model − early market | +0.018 [+0.005, +0.030] | +0.033 [+0.012, +0.055] |
+| model − closing market | +0.019 [+0.006, +0.032] | +0.039 [+0.018, +0.061] |
+| blend − early market | +0.005 [−0.001, +0.011] | +0.013 [+0.002, +0.024] |
+
+**What this shows**
+- **The market is clearly better than the model** on both seasons. The model closes about three quarters of the gap
+  between a naive baseline (1.066) and the market (0.990) on the test season.
+- **The model adds nothing the market doesn't already know:** a fixed 50/50 blend (weight chosen in advance, not tuned)
+  is no better than the market alone, and worse on the current season.
+- **Closing odds are only slightly better than early odds** (−0.001 and −0.006, both within noise), so most of the
+  market's edge is already there days before kickoff. It isn't mainly about last-minute line-up news.
+- **The gap is largest at the start of a season:** in August–September the model trails the market by 0.035 log loss
+  per match, vs 0.014 from October to May. The biggest disagreements are early-season matches involving teams whose
+  squads changed over the summer. The market knows about transfers; the model only sees last season's results.
+
+Nothing here suggests the model could profit from betting, and that isn't its purpose.
+
 ## Prediction interface
 
 ```bash
@@ -595,7 +636,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-76 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+78 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
@@ -645,14 +686,14 @@ results file matched (see the note on Random Forest above).
   not the models themselves, so they should be retrained when each season ends.
 - **Evaluation:** one test season of 760 matches, now used twice (see the note on test use). Season-to-season variation
   is large (validation 0.973 vs test 1.007 log loss).
-- **No betting-market comparison.** Nothing here shows the model is profitable or better than bookmakers' odds.
+- **Weaker than the betting market** (see the comparison above), especially at the start of a season.
 
 ## Future improvements
 
 - Tuning the Elo parameters (K, home advantage, season regression) with rolling-origin evaluation rather than one validation season.
 - A Dixon–Coles correction for low scores (0-0, 1-1, 1-0, 0-1) to fix draw underestimation.
 - Rolling-origin evaluation over several seasons instead of a single test season.
-- Closing betting odds as a benchmark (already in the raw files), with a separate, careful evaluation.
+- Faster adaptation at the start of a season (e.g. stronger Elo regression for teams with big summer squad changes), where the gap to the market is largest.
 - Down-weighting or ignoring matches older than ~1 year in rolling windows, for teams returning after long absences.
 - Evaluating 2026-27 predictions once the season ends, as a second genuinely out-of-sample test.
 
