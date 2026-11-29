@@ -129,6 +129,8 @@ football-match-predictor/
 │   ├── final_evaluation.py     # one-time test-season evaluation, saves final models
 │   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
 │   ├── export_web.py           # exports team features + model coefficients for the website
+│   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
+│   ├── experiment_lineups.py   # line-up experiment on 2015/16
 │   └── predict.py              # command-line prediction interface
 ├── tests/
 │   ├── test_data_loader.py
@@ -351,6 +353,57 @@ on train + validation:
 Each of these intervals just touches 0 on its own, but the same direction and size of gain on three separate seasons is
 stronger evidence than any single interval.
 
+### Line-up experiment (StatsBomb Open Data, 2015/16)
+
+<img src="https://raw.githubusercontent.com/hudl/open-data/master/img/SB%20-%20Icon%20Lockup%20-%20Colour%20positive.png" alt="StatsBomb" width="220">
+
+Line-up data uses [StatsBomb Open Data](https://github.com/statsbomb/open-data), free for research under the StatsBomb
+Public Data User Agreement. The data is downloaded by `python -m src.statsbomb` and is not redistributed in this
+repository. 2015/16 is the only season where StatsBomb publishes every Premier League and La Liga match (760 matches)
+with starting line-ups and shot-level xG.
+
+```bash
+python -m src.statsbomb
+```
+```bash
+python -m src.experiment_lineups
+```
+
+**Question:** do starting line-ups add information beyond Elo, form and shots? The features describe *who is missing*,
+relative to each team's own previous 10 matches, so they don't depend on who the players are:
+
+| Feature | Meaning |
+|---|---|
+| `absent_xg_share` | share of the team's recent non-penalty xG produced by players not in today's starting XI |
+| `absent_minutes_share` | share of the team's recent minutes played by those players |
+| `gk_changed` | today's goalkeeper isn't the one who usually starts |
+
+Only earlier matches and today's starting XI (announced about an hour before kickoff) are used.
+`tests/test_experiment_lineups.py` checks this, including that a match's own shots never enter its features.
+
+**Design, fixed before running.** The base prediction for each 2015/16 match comes from the project's current goals
+model, refitted on all other train/validation seasons (so 2015/16 is out-of-sample for it). Small per-side Poisson
+"adjustment" models are fitted on the first half of the season (330 matches) and tested on the second half (330). Each
+variant is compared with a *recalibrated* base that uses only the base prediction, so any gain comes from the new features.
+A variant counts as useful only if the 95% paired-bootstrap interval of the log-loss difference lies entirely below 0.
+
+| Variant (test half, 330 matches) | Log loss | Difference vs recalibrated | 95% interval |
+|---|---|---|---|
+| base model, unadjusted | 0.9726 | — | — |
+| recalibrated base | 0.9729 | — | — |
+| + line-ups | 0.9745 | +0.0016 | [−0.020, +0.023] |
+| + real StatsBomb xG form | 0.9726 | −0.0003 | [−0.003, +0.003] |
+| + line-ups + real xG | 0.9768 | +0.0039 | [−0.018, +0.027] |
+
+**Result: no measurable gain.** Neither line-ups nor real xG improved predictions on this season. With only 330 test
+matches the intervals are wide, so a small real effect can't be ruled out, but a large one would have shown up.
+
+**Exploratory, not a conclusion.** Fitting all line-up coefficients on every eligible match (outside the pre-declared
+test) shows the expected directions: missing scorers lower a team's goals, missing opposition scorers raise them, with
+both effects small and within noise. One effect stood out: when the **opponent fields a backup goalkeeper**, a team
+scored about 21% more (z ≈ 3.0). Since it came from looking at six coefficients after the fact, it's a hypothesis to test
+on other seasons rather than a finding.
+
 ### Feature check ([`notebooks/02_feature_engineering.ipynb`](notebooks/02_feature_engineering.ipynb), train split only)
 
 - Every feature relates to the outcome in the expected direction.
@@ -542,7 +595,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-70 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+76 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
