@@ -99,7 +99,6 @@
       <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>`;
     result.setAttribute("aria-busy", "false");
     renderMatrix(h, a, r);
-    $("cmd-predict").textContent = `python -m src.predict --home "${h}" --away "${a}"`;
     try { localStorage.setItem(STORE_KEY, JSON.stringify({ league: league(), home: h, away: a })); } catch (e) {}
   }
 
@@ -144,7 +143,7 @@
   function fail(err) {
     result.setAttribute("aria-busy", "false");
     status.className = "status error";
-    status.textContent = "Не удалось загрузить модель. Обновите страницу; если ошибка повторится, прогноз можно сделать в командной строке (раздел «Запуск»).";
+    status.textContent = "Не удалось загрузить модель. Обновите страницу через минуту; если ошибка повторится, прогноз можно сделать в командной строке (см. README на GitHub).";
     $("data-date").textContent = "";
     console.error(err);
   }
@@ -153,25 +152,6 @@
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
     .then(init)
     .catch(fail);
-
-  // One-click copy with visible feedback; falls back to selecting the text if the clipboard is blocked.
-  document.querySelectorAll(".copy").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const code = $(btn.dataset.copyTarget), label = btn.querySelector(".copy-label");
-      try {
-        await navigator.clipboard.writeText(code.innerText);
-        label.textContent = "Скопировано";
-        $("copy-status").textContent = "Команда скопирована в буфер обмена";
-      } catch (e) {
-        const range = document.createRange(); range.selectNodeContents(code);
-        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
-        label.textContent = "Нажмите Ctrl+C";
-      }
-      btn.dataset.state = "done";
-      clearTimeout(btn._t);
-      btn._t = setTimeout(() => { label.textContent = "Копировать"; delete btn.dataset.state; }, 2000);
-    });
-  });
 
   // Highlight the nav item of the section in view.
   const links = [...document.querySelectorAll(".nav ul a")];

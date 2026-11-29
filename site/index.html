@@ -26,7 +26,6 @@
         <li><a href="#predict">Прогноз</a></li>
         <li><a href="#how">Как работает</a></li>
         <li><a href="#results">Результаты</a></li>
-        <li><a href="#run">Запуск</a></li>
         <li><a href="#limits">Ограничения</a></li>
       </ul>
     </nav>
@@ -152,56 +151,6 @@
           <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 14% матчей.</span></li>
         </ul>
       </div>
-    </div>
-  </section>
-
-  <section id="run" aria-labelledby="run-title">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="eyebrow">Запуск</p>
-        <h2 id="run-title">Запустить у себя</h2>
-        <p>Нужен Python 3.13. Команды выполняются в папке проекта. Пример для Windows PowerShell; на macOS и Linux окружение включается командой <code>source .venv/bin/activate</code>. В командной строке есть и то, чего нет на сайте: прогноз на прошедшую дату с реальным счётом.</p>
-      </div>
-      <div class="run-grid">
-        <div class="run-step">
-          <h3>Установить зависимости</h3>
-          <div class="term">
-            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-setup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
-            <pre><code id="cmd-setup">git clone https://github.com/nightmrazz/football-match-predictor.git
-cd football-match-predictor
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt</code></pre>
-          </div>
-        </div>
-        <div class="run-step">
-          <h3>Скачать данные и обучить модели</h3>
-          <div class="term">
-            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-train"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
-            <pre><code id="cmd-train">python -m src.data_loader update
-python -m src.train_classifier
-python -m src.train_goals_model
-python -m src.final_evaluation</code></pre>
-          </div>
-        </div>
-        <div class="run-step">
-          <h3>Этот же прогноз в командной строке</h3>
-          <p>Команда для пары, выбранной выше.</p>
-          <div class="term">
-            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-predict"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
-            <pre><code id="cmd-predict">python -m src.predict --home "Arsenal" --away "Chelsea"</code></pre>
-          </div>
-        </div>
-        <div class="run-step">
-          <h3>Проверить, что всё работает</h3>
-          <p>70 тестов: данные, хронология, утечка признаков, вероятности, совпадение сайта и командной строки.</p>
-          <div class="term">
-            <div class="term-bar"><span>PowerShell</span><button type="button" class="copy" data-copy-target="cmd-test"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span class="copy-label">Копировать</span></button></div>
-            <pre><code id="cmd-test">python -m pytest</code></pre>
-          </div>
-        </div>
-      </div>
-      <p class="visually-hidden" id="copy-status" aria-live="polite"></p>
     </div>
   </section>
 
