@@ -159,6 +159,20 @@ def format_prediction(p: Prediction, matches: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def european_schedule(p: Prediction) -> str:
+    """Context only: European fixtures around now (API Ninjas). The model does not use them; a test
+    on 2022-2025 found no improvement (src/experiment_europe.py)."""
+    try:
+        from src.api_ninjas import european_matches, schedule_note
+        euro = european_matches()
+    except Exception as exc:  # no key, no network: the prediction itself doesn't depend on this
+        return f"\nEuropean fixtures unavailable ({type(exc).__name__})."
+    now = pd.Timestamp.now(tz="UTC")
+    lines = [f"  {team:28s} {schedule_note(team, now, euro) or 'not in Europe this season'}" for team in (p.home, p.away)]
+    return ("\nEuropean fixtures (context only, not used by the model; it showed no gain in testing):\n"
+            + "\n".join(lines))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--home", help="Home team, as spelled in the data (e.g. 'Man United')")
@@ -185,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(format_prediction(prediction, matches))
     last_date = matches["Date"].max()
+    if prediction.as_of > last_date:
+        print(european_schedule(prediction))
     if not args.no_log and prediction.as_of > last_date:  # retrospective predictions are never logged
         from src.journal import JOURNAL_FILE, log_prediction
         log_prediction(prediction, last_date, team_league(matches, prediction.home, prediction.as_of)[0])

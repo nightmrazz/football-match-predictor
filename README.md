@@ -130,6 +130,10 @@ football-match-predictor/
 │   ├── experiment_features.py  # feature-set experiments: shots, shot-based xG, Elo (validation decides)
 │   ├── experiment_improvements.py  # tuned Elo, season progress, Dixon-Coles (all rejected)
 │   ├── experiment_leagues.py   # training on five leagues instead of two (rejected)
+│   ├── api_football.py         # API-Football client: European fixtures, injuries, line-ups 2022-2024
+│   ├── api_ninjas.py           # API Ninjas client: current-season European fixtures
+│   ├── experiment_europe.py    # European fixture congestion (rejected)
+│   ├── experiment_api_lineups.py  # injuries and line-ups 2022-2025 (waiting for the download)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
 │   ├── experiment_lineups.py   # line-up experiment on 2015/16
@@ -408,6 +412,59 @@ part in decisions.
 
 The conclusion of the last two experiments: with about 7,000 training matches the 36 coefficients are already
 well estimated. The model is limited by what its features can see, not by the amount of data.
+
+### European fixture congestion (API-Football, 2022/23-2024/25, rejected)
+
+The model knows the days since a team's previous **league** match. It does not know that the team played in the
+Champions League, Europa League or Conference League in between, or that it has such a match coming up and may
+rotate. `python -m src.experiment_europe` tests two flags per team. Both are known weeks in advance:
+
+- `europe_before`: a European match in the 4 days before kickoff;
+- `europe_after`: one in the 4 days after.
+
+European fixtures come from [API-Football](https://www.api-football.com). Its free plan covers seasons 2022-2024
+only, at 100 requests a day. `python -m src.api_football download` stores the files in
+`data/external/api_football/` (git-ignored), and the key is read from the `APISPORTS_KEY` environment variable. All
+2,280 league fixtures were matched to the project's data: each API team maps to exactly one of our team names.
+
+The design was fixed before the run and is the same as the line-up experiment:
+
+- **Base prediction.** The Poisson model is refitted for each season on all earlier seasons only, so every base
+  prediction is out-of-sample.
+- **Adjustment.** Small per-side Poisson adjustment models are fitted on 2022/23 + 2023/24 and tested once on
+  2024/25.
+
+| Variant | Log loss 2024/25 (760 matches) | Difference vs recalibrated [95% CI] |
+|---|---|---|
+| `recalibrated` (base only) | 0.9747 | |
+| `europe` (+ both flags, both teams) | 0.9786 | +0.0039 [+0.0002, +0.0079] |
+
+**Not adopted. The flags made the predictions slightly worse.** For information: home teams that had played in Europe
+in the previous 4 days scored 0.92 times the base model's expected goals (199 matches). A small effect may exist,
+but four extra parameters fitted on 1,520 matches cost more than it gives.
+
+**Context in the CLI.** `src.predict` still shows each team's last and next European match, labelled as not used
+by the model. The current season's fixtures come from the free [API Ninjas](https://api-ninjas.com/api/football)
+plan (`src/api_ninjas.py`, key in `API_NINJAS_KEY`). Team names are matched through an explicit alias table rather
+than by resemblance, because resemblance pairs "Ath Madrid" with "Real Madrid".
+
+**Line-ups and injuries (download in progress).** `src/experiment_api_lineups.py` repeats the StatsBomb line-up
+test on recent seasons, with the validation season as the test. Its design was fixed before any data arrived.
+Each team gets three features:
+
+- **injured regulars:** players listed as missing who started at least 5 of the team's last 10 matches;
+- **share of usual starts missing** from today's XI;
+- **goalkeeper change.**
+
+The free plan allows one line-up per request, so the 2,280 line-ups take about 25 days at 100 requests a day. The
+script refuses to run until the download is complete, so the decision is made once, on the full data. Even if
+line-ups help, live use would need a paid API-Football plan, because the free plan does not cover the current
+season.
+
+The download runs by itself in GitHub Actions (`.github/workflows/api-football-download.yml`, daily at 03:30 UTC).
+The key comes from the repository secret `APISPORTS_KEY`. The files stay in the Actions cache, never in the
+repository. Once all line-ups are in, the workflow runs the experiment and attaches its report to the run.
+Don't run the download locally at the same time, because both use the same daily quota.
 
 ### Line-up experiment (StatsBomb Open Data, 2015/16)
 
@@ -729,7 +786,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-92 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+100 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

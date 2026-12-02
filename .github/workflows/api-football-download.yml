@@ -1,0 +1,88 @@
+# Daily download of API-Football line-ups for the line-up experiment (free plan: 100 requests/day,
+# about 25 days for 2,280 fixtures). Downloaded files live in the Actions cache, never in the
+# repository: API-Football data may not be redistributed. When the download is complete, the
+# experiment runs and its report is attached to the run as an artifact.
+#
+# Needs the repository secret APISPORTS_KEY (Settings -> Secrets and variables -> Actions).
+name: API-Football daily download
+
+on:
+  schedule:
+    - cron: "30 3 * * *"   # daily, after the quota resets at 00:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-football
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APISPORTS_KEY: ${{ secrets.APISPORTS_KEY }}
+    steps:
+      - name: Check the API key secret
+        run: |
+          if [ -z "$APISPORTS_KEY" ]; then
+            echo "::error::Repository secret APISPORTS_KEY is missing (Settings -> Secrets and variables -> Actions)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Each run restores the newest cache and saves a new one, so progress carries over day to day.
+      - name: Restore downloaded files
+        uses: actions/cache/restore@v4
+        with:
+          path: data/external/api_football
+          key: api-football-${{ github.run_id }}
+          restore-keys: api-football-
+
+      - name: Download (stops near the daily quota)
+        run: python -m src.api_football download
+
+      - name: Save downloaded files
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/external/api_football
+          key: api-football-${{ github.run_id }}
+
+      - name: Check progress
+        id: progress
+        run: |
+          python -m src.api_football progress | tee progress.txt
+          python - <<'EOF' >> "$GITHUB_OUTPUT"
+          from src.api_football import progress
+          done, total = progress()
+          print(f"complete={'true' if total and done == total else 'false'}")
+          EOF
+
+      - name: Build features (download complete)
+        if: steps.progress.outputs.complete == 'true'
+        run: python -m src.data_loader update
+
+      - name: Run the line-up experiment (download complete)
+        if: steps.progress.outputs.complete == 'true'
+        run: python -m src.experiment_api_lineups | tee lineup_experiment.txt
+
+      - name: Attach the experiment report
+        if: steps.progress.outputs.complete == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineup-experiment
+          path: |
+            lineup_experiment.txt
+            reports/api_lineup_experiment.csv
