@@ -51,7 +51,9 @@ jobs:
           restore-keys: api-football-
 
       - name: Download (stops near the daily quota)
-        run: python -m src.api_football download
+        run: |
+          mkdir -p data/external/api_football   # so the cache can be saved even on a day with no new files
+          python -m src.api_football download
 
       - name: Save downloaded files
         if: always()
