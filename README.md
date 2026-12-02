@@ -145,6 +145,8 @@ football-match-predictor/
 │   ├── api_ninjas.py           # API Ninjas client: current-season European fixtures
 │   ├── experiment_europe.py    # European fixture congestion (rejected)
 │   ├── experiment_ensemble.py  # average of the four models (rejected)
+│   ├── team_ratings.py         # time-decayed attack/defence ratings, leak-free
+│   ├── experiment_ratings.py   # adding those ratings to the model (rejected)
 │   ├── experiment_api_lineups.py  # injuries and line-ups 2022-2025 (waiting for the download)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
@@ -424,6 +426,34 @@ part in decisions.
 
 The conclusion of the last two experiments: with about 7,000 training matches the 36 coefficients are already
 well estimated. The model is limited by what its features can see, not by the amount of data.
+
+### Time-decayed attack/defence ratings (three leagues, rejected)
+
+Rolling averages treat every opponent alike: three goals against the champions count the same as three against
+the bottom side. `src/team_ratings.py` estimates Dixon-Coles style ratings instead. For each league and calendar
+week, it fits a weighted Poisson model:
+
+    log E[goals] = mu + home + attack(team) - defence(opponent)
+
+The fit uses only matches played **before that week starts**. Recent matches weigh more:
+weight = exp(-0.0019 × age in days), so a year-old match counts about half. The decay is the value reported by
+Dixon & Coles (1997) and was fixed in advance. A small ridge penalty pulls teams with little data towards the
+league average. `tests/test_team_ratings.py` checks the leakage guarantee: an absurd result changes ratings only
+in later weeks, never in its own week or earlier.
+
+`python -m src.experiment_ratings` adds `dc_attack` and `dc_defence` of both teams to the 36 current features
+(same model and alpha) and judges the result once on validation 2024-25 (1,140 matches, three leagues):
+
+| | Log loss | Accuracy |
+|---|---|---|
+| Current 36 features | 0.9750 | 52.8% |
+| + team ratings | 0.9752 | 52.6% |
+| Difference [95% CI] | +0.0002 [-0.0029, +0.0033] | |
+
+**Not adopted.** By league: Premier League 0.9702 → 0.9726, La Liga 0.9745 → 0.9761, Serie A 0.9804 → 0.9770. For
+information only, the current season improved by 0.0050, with an interval of [-0.0117, +0.0016] that includes 0.
+Elo already measures strength while accounting for the opponent, and rolling form covers the rest, so the
+ratings add nothing new. This is the eighth idea rejected by the same rule.
 
 ### Averaging the four models (rejected)
 
@@ -825,7 +855,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-101 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+105 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
