@@ -147,6 +147,7 @@ football-match-predictor/
 │   ├── experiment_ensemble.py  # average of the four models (rejected)
 │   ├── team_ratings.py         # time-decayed attack/defence ratings, leak-free
 │   ├── experiment_ratings.py   # adding those ratings to the model (rejected)
+│   ├── experiment_promoted.py  # promoted teams' second-division record (rejected)
 │   ├── experiment_api_lineups.py  # injuries and line-ups 2022-2025 (waiting for the download)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
@@ -426,6 +427,31 @@ part in decisions.
 
 The conclusion of the last two experiments: with about 7,000 training matches the 36 coefficients are already
 well estimated. The model is limited by what its features can see, not by the amount of data.
+
+### Promoted teams' second-division record (three leagues, rejected)
+
+A newly promoted team often has no recent matches in the league data, so its form features are missing (filled
+with the median, which treats it as an average team) or years old. `python -m src.experiment_promoted` downloads
+the second divisions: Championship, Segunda and Serie B, 17,547 matches from the same source, git-ignored. It then
+adds three features per team, taken from the **previous** season only:
+
+- **promoted:** 1 if the team did not play in this league last season;
+- **points per game** in the second division last season, relative to that division's average;
+- **goal difference per game** there.
+
+The last two are 0 for teams that were not promoted. All 108 promoted team-seasons were found in the
+second-division data.
+
+| Validation 2024-25 (1,140 matches) | Current | + promoted record |
+|---|---|---|
+| All matches | 0.9750 | 0.9741: −0.0009 [−0.0028, +0.0009] |
+| Matches with a promoted team (324) | 0.9007 | 0.8995 |
+| August-September (200) | 0.9819 | 0.9831 |
+
+**Not adopted**, because the interval includes 0. The current season also points slightly in favour
+(−0.0011 [−0.0042, +0.0019], for information only). Both effects are small and not proven. Against expectations,
+early-season matches got slightly worse, so the model's August-September weakness is not mainly about promoted
+teams. More likely it comes from summer transfers, which no free data source covers.
 
 ### Time-decayed attack/defence ratings (three leagues, rejected)
 
@@ -855,7 +881,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-105 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+107 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
