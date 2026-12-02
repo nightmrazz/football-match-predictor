@@ -77,30 +77,49 @@
     const eloH = feature(h, "home", "elo"), eloA = feature(a, "away", "elo");
     const xg = (t, side) => [feature(t, side, "xg_for_5"), feature(t, side, "xg_against_5")];
     const [xfH, xaH] = xg(h, "home"), [xfA, xaA] = xg(a, "away");
-    const row = (label, p, cls) =>
-      `<div class="prob-row" role="listitem"><span>${esc(label)}</span><div class="bar"><i class="${cls}" style="width:${(p * 100).toFixed(1)}%"></i></div><b>${pct(p)}</b></div>`;
+    // Bold the better value of each row; for goals conceded lower is better.
+    const pair = (u, v, fmt, lowerBetter = false) => {
+      if (u === null || v === null) return `<td>${u === null ? "—" : fmt(u)}</td><td>${v === null ? "—" : fmt(v)}</td>`;
+      const uBetter = lowerBetter ? u < v : u > v, vBetter = lowerBetter ? v < u : v > u;
+      return `<td class="${uBetter ? "lead" : ""}">${fmt(u)}</td><td class="${vBetter ? "lead" : ""}">${fmt(v)}</td>`;
+    };
+    const share = (p) => (p * 100).toFixed(1);
 
     result.innerHTML = `
-      <h3>${esc(h)} (дома) — ${esc(a)}</h3>
-      <div class="prob" role="list" aria-label="Вероятности исхода">
-        ${row("Победа " + h, r.pH, "")}${row("Ничья", r.pD, "d")}${row("Победа " + a, r.pA, "a")}
+      <h3 class="visually-hidden">${esc(h)} (дома) — ${esc(a)}</h3>
+      <div class="board">
+        <div class="board-team home"><small>Хозяева</small><b>${esc(h)}</b></div>
+        <div class="board-score" aria-label="Ожидаемые голы: ${dec(r.lamH)} и ${dec(r.lamA)}">
+          <div class="digits" aria-hidden="true"><span>${dec(r.lamH)}</span><i>:</i><span>${dec(r.lamA)}</span></div>
+          <small aria-hidden="true">ожидаемые голы</small>
+        </div>
+        <div class="board-team away"><small>Гости</small><b>${esc(a)}</b></div>
       </div>
-      <div class="xg"><span><b>${dec(r.lamH)}</b>ожидаемых гола ${esc(h)}</span><span><b>${dec(r.lamA)}</b>ожидаемых гола ${esc(a)}</span></div>
       <div>
-        <p class="caption">Самые вероятные счета</p>
+        <div class="split" aria-hidden="true"><i class="h" style="flex-basis:${share(r.pH)}%"></i><i class="d" style="flex-basis:${share(r.pD)}%"></i><i class="a" style="flex-basis:${share(r.pA)}%"></i></div>
+        <ul class="split-legend" aria-label="Вероятности исхода">
+          <li><b>${pct(r.pH)}</b><span>Победа ${esc(h)}</span></li>
+          <li><b>${pct(r.pD)}</b><span>Ничья</span></li>
+          <li><b>${pct(r.pA)}</b><span>Победа ${esc(a)}</span></li>
+        </ul>
+      </div>
+      <div>
+        <p class="block-label">Самые вероятные счета</p>
         <ul class="scores">${r.top.map(([i, j, p]) => `<li>${i}:${j}<small>${pct(p)}</small></li>`).join("")}</ul>
       </div>
       <table class="compare">
         <caption class="visually-hidden">Сила команд и создание моментов</caption>
-        <thead><tr><th scope="col"></th><th scope="col">${esc(h)}</th><th scope="col">${esc(a)}</th></tr></thead>
+        <thead><tr><th scope="col"><span class="visually-hidden">Показатель</span></th><th scope="col">${esc(h)}</th><th scope="col">${esc(a)}</th></tr></thead>
         <tbody>
-          <tr><td>Рейтинг Эло <span class="muted">(среднее ≈ 1500)</span></td><td>${Math.round(eloH)}</td><td>${Math.round(eloA)}</td></tr>
-          <tr><td>xG создаёт за матч, 5 игр</td><td>${xfH === null ? "—" : dec(xfH)}</td><td>${xfA === null ? "—" : dec(xfA)}</td></tr>
-          <tr><td>xG пропускает за матч, 5 игр</td><td>${xaH === null ? "—" : dec(xaH)}</td><td>${xaA === null ? "—" : dec(xaA)}</td></tr>
+          <tr><td>Рейтинг Эло <span class="muted">(среднее ≈ 1500)</span></td>${pair(eloH, eloA, Math.round)}</tr>
+          <tr><td>xG создаёт за матч, 5 игр</td>${pair(xfH, xfA, dec)}</tr>
+          <tr><td>xG пропускает за матч, 5 игр</td>${pair(xaH, xaA, dec, true)}</tr>
         </tbody>
       </table>
-      <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>
-      <a class="to-overview" href="#overview">Обзор матча: вывод, факторы, личные встречи ↓</a>`;
+      <div class="result-foot">
+        <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>
+        <a class="to-overview" href="#overview">Обзор матча <span aria-hidden="true">↓</span></a>
+      </div>`;
     result.setAttribute("aria-busy", "false");
     renderMatrix(h, a, r);
     renderOverview(h, a, r);
@@ -116,8 +135,10 @@
       html += `<tr><th scope="row">${i}</th>`;
       for (let j = 0; j < N; j++) {
         const p = r.matrix[i][j], top = i === best[0] && j === best[1];
-        const mix = Math.round(Math.min(1, p / 0.13) * 70);
-        html += `<td class="${top ? "top" : ""}" style="background: color-mix(in srgb, var(--primary) ${mix}%, var(--surface-2))" aria-label="${i}:${j}, ${pct(p)}">${(p * 100).toFixed(1).replace(".", ",")}</td>`;
+        const mix = Math.round(Math.min(1, p / 0.13) * 88);
+        // Text colour flips where the cell gets dark enough (light theme) or light enough (dark theme) to keep 4.5:1.
+        const cls = [top && "top", mix >= 78 ? "hot" : mix >= 64 ? "warm" : ""].filter(Boolean).join(" ");
+        html += `<td class="${cls}" style="background: color-mix(in srgb, var(--home) ${mix}%, var(--surface-2))" aria-label="${i}:${j}, ${pct(p)}">${(p * 100).toFixed(1).replace(".", ",")}</td>`;
       }
       html += "</tr>";
     }
@@ -227,6 +248,14 @@
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
     .then(init)
     .catch(fail);
+
+  // Light/dark toggle. Without a saved choice the page follows the system setting.
+  $("theme").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("fmp-theme", root.dataset.theme); } catch (e) {}
+  });
 
   // Highlight the nav item of the section in view.
   const links = [...document.querySelectorAll(".nav ul a")];
