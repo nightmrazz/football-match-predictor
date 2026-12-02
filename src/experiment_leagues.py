@@ -94,6 +94,7 @@ def log_loss_of(df: pd.DataFrame, p: np.ndarray) -> float:
 
 def main() -> None:
     ours = load_processed()
+    ours = ours[ours["League"].isin(TARGET_LEAGUES)]  # Serie A is now a project league; here it stays "extra"
     extra = load_extra_matches()
     combined = pd.concat([ours, extra], ignore_index=True)
     check_team_names_unique(combined)
@@ -102,6 +103,7 @@ def main() -> None:
 
     feats = with_league_ids(build_features(combined, fit_shot_xg(ours)))  # same xG coefficients as now
     current = load_features()
+    current = current[current["League"].isin(TARGET_LEAGUES)]
     mine = feats[feats["League"].isin(TARGET_LEAGUES)].set_index("match_id").loc[current["match_id"]]
     np.testing.assert_allclose(mine[FEATURE_COLUMNS].to_numpy(float), current[FEATURE_COLUMNS].to_numpy(float),
                                rtol=1e-9, equal_nan=True)

@@ -62,7 +62,7 @@ def resolve_team(name: str, teams: list[str]) -> str:
     close = difflib.get_close_matches(name, teams, n=3, cutoff=0.5)
     hint = f" Did you mean: {', '.join(close)}?" if close else " Use --list-teams to see supported teams."
     raise PredictionError(
-        f"Team '{name}' is not in the data (Premier League and La Liga since 2014-15). "
+        f"Team '{name}' is not in the data (Premier League, La Liga and Serie A since 2014-15). "
         f"Its statistics can't be invented.{hint}")
 
 

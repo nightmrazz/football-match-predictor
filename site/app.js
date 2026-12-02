@@ -4,7 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const home = $("home"), away = $("away"), swapBtn = $("swap"), result = $("result"), status = $("status");
   const STORE_KEY = "fmp-site-pair";
-  const DEFAULTS = { E0: ["Arsenal", "Chelsea"], SP1: ["Real Madrid", "Barcelona"] };
+  const DEFAULTS = { E0: ["Arsenal", "Chelsea"], SP1: ["Real Madrid", "Barcelona"], I1: ["Inter", "Milan"] };
   let data = null;
 
   const pct = (p) => (p * 100).toFixed(1).replace(".", ",") + "%";
@@ -204,7 +204,7 @@
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
     const code = saved && data.leagues[saved.league] ? saved.league : "E0";
-    $(code === "SP1" ? "league-sp1" : "league-e0").checked = true;
+    $(`league-${code.toLowerCase()}`).checked = true;
     setLeague(code, saved && [saved.home, saved.away]);
     for (const el of [home, away, swapBtn]) el.disabled = false;
     document.querySelectorAll('input[name="league"]').forEach((i) => i.addEventListener("change", () => { setLeague(i.value); render(); }));

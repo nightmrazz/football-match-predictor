@@ -30,7 +30,7 @@ PROCESSED_FILE = PROCESSED_DIR / "matches.csv"
 
 BASE_URL = "https://www.football-data.co.uk/mmz4281/{season}/{league}.csv"
 
-LEAGUES = {"E0": "Premier League", "SP1": "La Liga"}
+LEAGUES = {"E0": "Premier League", "SP1": "La Liga", "I1": "Serie A"}
 # Season codes like "1415" = 2014-15.
 SEASONS = [f"{y % 100:02d}{(y + 1) % 100:02d}" for y in range(2014, 2026)]  # complete seasons
 # Season in progress: used only as recent history for predictions, never for training or evaluation.

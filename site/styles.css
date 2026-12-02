@@ -141,9 +141,9 @@ section + section { border-top: 1px solid var(--line); }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend, label { font-weight: 500; font-size: var(--step--1); color: var(--fg); }
 .hint { font-size: var(--step--1); color: var(--fg-muted); margin-top: .3rem; }
-.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-top: .4rem; background: var(--surface-2); border-radius: 10px; }
+.segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; margin-top: .4rem; background: var(--surface-2); border-radius: 10px; }
 .segmented input { position: absolute; opacity: 0; pointer-events: none; }
-.segmented label { display: flex; align-items: center; justify-content: center; min-height: 40px; border-radius: 7px; cursor: pointer; color: var(--fg-muted); font-size: var(--step-0); transition: background-color .2s, color .2s; }
+.segmented label { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: .25rem; min-height: 40px; border-radius: 7px; cursor: pointer; color: var(--fg-muted); font-size: var(--step-0); transition: background-color .2s, color .2s; }
 .segmented input:checked + label { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px color-mix(in srgb, var(--fg) 20%, transparent); }
 .segmented input:focus-visible + label { outline: 3px solid var(--ring); outline-offset: 1px; }
 .teams { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .6rem; align-items: end; }

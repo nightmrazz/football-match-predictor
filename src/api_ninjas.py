@@ -88,6 +88,7 @@ ALIASES = {
     "Ath Madrid": "Atlético Madrid", "Ath Bilbao": "Athletic Club", "Sociedad": "Real Sociedad",
     "Betis": "Real Betis", "Celta": "Celta Vigo", "Vallecano": "Rayo Vallecano", "Espanol": "Espanyol",
     "Alaves": "Alavés", "Leganes": "Leganés", "La Coruna": "Deportivo La Coruña", "Sp Gijon": "Sporting Gijón",
+    "Inter": "Internazionale", "Milan": "AC Milan", "Roma": "AS Roma",
 }
 
 

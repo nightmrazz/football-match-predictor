@@ -6,7 +6,7 @@ A machine learning project that estimates, for a football match:
 - expected goals for each team
 - the most likely exact scoreline
 
-It's built on real historical results (Premier League and La Liga from 2014-15, plus the current 2026-27 season
+It's built on real historical results (Premier League, La Liga and Serie A from 2014-15, plus the current 2026-27 season
 for up-to-date predictions), with chronological validation, no information leakage, and honest reporting.
 
 **Result in one paragraph.** On the 2025-26 test season (760 matches), the selected model (Poisson regression for goals
@@ -15,6 +15,17 @@ baseline that predicts historical outcome frequencies. The 95% bootstrap interva
 It picks the winner in 51.2% of matches, vs 45.8% for "always home win". Logistic Regression, Random Forest and XGBoost
 perform within noise of each other. Draws are never the single most likely outcome, and exact scores are right in only
 ~14% of matches. Adding Elo ratings improved log loss by about 0.01 on each of three seasons the models never trained on.
+
+**Serie A was added in December 2026.** The paragraph above and most experiment sections below describe the
+two-league project (Premier League + La Liga). Their decisions were made on those two leagues and are not repeated.
+With Serie A the models are retrained on all three leagues. On the 2025-26 test season (1,140 matches), the Poisson
+model's log loss is **1.007** (Premier League 1.038, La Liga 0.979, Serie A 1.005), against **1.075** for the
+frequency baseline. The 95% interval of the improvement is [−0.089, −0.046], and the model picks the winner in 51.9%
+of matches. The market is still better: early odds 0.987, a gap of +0.021 [+0.012, +0.030]. On the Premier League and
+La Liga alone, the three-league model scores 1.009 against 1.007 for the two-league model. That difference is within
+noise, which matches the earlier five-league experiment. Retraining also changed the selected Poisson
+regularisation from alpha 0.1 to 0.01. The test season has now been used a third time, to report these numbers; no
+decision was based on it.
 
 **Try it online: https://nightmrazz.github.io/football-match-predictor/** — pick two teams and the prediction is
 computed in your browser. The site is rebuilt every week from the latest results.
@@ -71,7 +82,7 @@ calibration) and not just accuracy.
 
 | Setting | Value |
 |---|---|
-| Leagues | `E0` English Premier League, `SP1` Spanish La Liga |
+| Leagues | `E0` English Premier League, `SP1` Spanish La Liga, `I1` Italian Serie A (added December 2026) |
 | Seasons | 2014-15 to 2025-26 (12 complete seasons each) for modelling and evaluation |
 | Current season | 2026-27, in progress: refreshed with `update`, used only as recent history for predictions |
 
@@ -133,6 +144,7 @@ football-match-predictor/
 │   ├── api_football.py         # API-Football client: European fixtures, injuries, line-ups 2022-2024
 │   ├── api_ninjas.py           # API Ninjas client: current-season European fixtures
 │   ├── experiment_europe.py    # European fixture congestion (rejected)
+│   ├── experiment_ensemble.py  # average of the four models (rejected)
 │   ├── experiment_api_lineups.py  # injuries and line-ups 2022-2025 (waiting for the download)
 │   ├── export_web.py           # exports team features + model coefficients for the website
 │   ├── statsbomb.py            # downloads StatsBomb 2015/16 line-ups and shots (not redistributed)
@@ -413,6 +425,27 @@ part in decisions.
 The conclusion of the last two experiments: with about 7,000 training matches the 36 coefficients are already
 well estimated. The model is limited by what its features can see, not by the amount of data.
 
+### Averaging the four models (rejected)
+
+`python -m src.experiment_ensemble` averages the outcome probabilities of the Poisson goals model, Logistic
+Regression, Random Forest and XGBoost. Each keeps the hyperparameters already chosen on validation, and all are
+fitted on the train seasons. The primary variant gives the four models equal weights. Fitting the weights could
+overfit the validation season, so they are not fitted. The usual rule then applies on validation 2024-25.
+
+| Model (validation 2024-25, 760 matches) | Log loss | Difference vs Poisson [95% CI] |
+|---|---|---|
+| Poisson goals model (current) | 0.9729 | |
+| Logistic Regression | 0.9778 | +0.0049 [-0.0016, +0.0115] |
+| Random Forest | 0.9844 | +0.0115 [+0.0015, +0.0222] |
+| XGBoost | 0.9797 | +0.0068 [-0.0031, +0.0171] |
+| **Average of all four** (primary) | 0.9755 | +0.0026 [-0.0029, +0.0081] |
+| Average of Poisson + Logistic Regression | 0.9743 | +0.0014 [-0.0019, +0.0046] |
+
+**Not adopted.** No single model beat the Poisson model on validation, so averaging it with weaker models only
+diluted it. The ranking of the models also changes from season to season. Random Forest was the best model on the
+test season (1.002) and on the current season (0.987, for information only), but the worst on validation. Such
+reversals mean the differences between the models are mostly noise, so the simplest well-calibrated model stays.
+
 ### European fixture congestion (API-Football, 2022/23-2024/25, rejected)
 
 The model knows the days since a team's previous **league** match. It does not know that the team played in the
@@ -615,6 +648,9 @@ is the cleanest check and showed the same gain (table above).
 
 The script also saves the final models (`models/final_goals.joblib`, `models/final_classifier.joblib`) that the CLI uses.
 
+The tables below are for the two-league project. The three-league numbers (with Serie A) are in the note at the top
+of this README.
+
 | Model | Log loss | Brier | RPS | Accuracy | Balanced acc. |
 |---|---|---|---|---|---|
 | Historical frequencies (baseline) | 1.066 | 0.644 | 0.226 | 45.8% | 33.3% |
@@ -666,6 +702,9 @@ files, with the bookmaker's margin (6.1% on average) removed proportionally:
 | Market, early odds | **0.990** | 52.0% | **0.969** | 52.3% |
 | Market, closing odds | **0.988** | 52.0% | **0.963** | 52.7% |
 | 50/50 blend of model and early market | 0.995 | 50.7% | 0.981 | 49.8% |
+
+With Serie A (three leagues, retrained models), the test season gives: model 1.007, early market 0.987, closing
+market 0.985. The model − early market gap is +0.021 [+0.012, +0.030]. The table above is for the two-league project.
 
 Paired bootstrap, 95% intervals of the log-loss difference:
 
@@ -786,7 +825,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-100 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+101 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.
@@ -834,7 +873,8 @@ results file matched (see the note on Random Forest above).
   promoted-team rating.
 - **Models are frozen in time:** they were trained on matches through May 2025. Updating the data refreshes features,
   not the models themselves, so they should be retrained when each season ends.
-- **Evaluation:** one test season of 760 matches, now used twice (see the note on test use). Season-to-season variation
+- **Evaluation:** one test season (760 matches for two leagues, 1,140 with Serie A), now used three times, to
+  report results, never to choose (see the note on test use). Season-to-season variation
   is large (validation 0.973 vs test 1.007 log loss).
 - **Weaker than the betting market** (see the comparison above), especially at the start of a season.
 

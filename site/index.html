@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Football Match Predictor</title>
-<meta name="description" content="Вероятности исхода, ожидаемые голы и самый вероятный счёт для матчей АПЛ и Ла Лиги. Прогноз считается прямо в браузере.">
+<meta name="description" content="Вероятности исхода, ожидаемые голы и самый вероятный счёт для матчей АПЛ, Ла Лиги и Серии А. Прогноз считается прямо в браузере.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect x='1' y='4' width='24' height='18' rx='2' fill='%23047857'/%3E%3Cline x1='13' y1='4' x2='13' y2='22' stroke='white' stroke-width='1.6'/%3E%3Ccircle cx='13' cy='13' r='3.2' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,13 +37,13 @@
   <section class="hero" id="top">
     <div class="wrap hero-grid">
       <div>
-        <p class="eyebrow">Премьер-лига · Ла Лига · с 2014-15</p>
+        <p class="eyebrow">Премьер-лига · Ла Лига · Серия А · с 2014-15</p>
         <h1>Вероятности исхода, ожидаемые голы и <em>самый вероятный счёт</em> матча</h1>
         <p class="lede">Модель машинного обучения на реальных результатах матчей с 2014 года. Выберите две команды — прогноз посчитается прямо в браузере.</p>
         <ul class="facts">
-          <li><b class="num">51,2%</b><span>угаданных исходов на тестовом сезоне</span></li>
-          <li><b class="num">−5,5%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">100</b><span>автотестов, включая проверку утечки данных</span></li>
+          <li><b class="num">51,9%</b><span>угаданных исходов на тестовом сезоне</span></li>
+          <li><b class="num">−6,3%</b><span>log loss относительно базовой модели</span></li>
+          <li><b class="num">101</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
@@ -64,6 +64,8 @@
             <label for="league-e0">Премьер-лига</label>
             <input type="radio" name="league" id="league-sp1" value="SP1">
             <label for="league-sp1">Ла Лига</label>
+            <input type="radio" name="league" id="league-i1" value="I1">
+            <label for="league-i1">Серия А</label>
           </div>
           <p class="hint">Модель сравнивает только команды одной лиги.</p>
         </fieldset>
@@ -154,7 +156,7 @@
       <div class="section-head">
         <p class="eyebrow">Результаты</p>
         <h2 id="results-title">Проверка на сезоне, на котором модель не обучалась</h2>
-        <p>Сезон 2025-26, 760 матчей. Чем меньше log loss, тем точнее вероятности.</p>
+        <p>Сезон 2025-26, 1140 матчей трёх лиг. Чем меньше log loss, тем точнее вероятности.</p>
       </div>
       <div class="results-grid">
         <div class="table-wrap">
@@ -162,20 +164,20 @@
             <caption class="visually-hidden">Метрики моделей на тестовом сезоне 2025-26</caption>
             <thead><tr><th scope="col">Модель</th><th scope="col">Log loss</th><th scope="col">RPS</th><th scope="col">Угадано исходов</th></tr></thead>
             <tbody>
-              <tr><td>Частоты исходов (базовая)</td><td>1,066</td><td>0,226</td><td>45,8%</td></tr>
-              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,007</td><td>0,206</td><td>51,2%</td></tr>
-              <tr><td>Logistic Regression</td><td>1,013</td><td>0,207</td><td>52,0%</td></tr>
-              <tr><td>Random Forest</td><td>1,002</td><td>0,204</td><td>50,0%</td></tr>
-              <tr><td>XGBoost</td><td>1,007</td><td>0,206</td><td>49,9%</td></tr>
+              <tr><td>Частоты исходов (базовая)</td><td>1,075</td><td>0,229</td><td>43,5%</td></tr>
+              <tr class="primary"><td>Пуассоновская модель голов<span class="tag">основная</span></td><td>1,007</td><td>0,206</td><td>51,9%</td></tr>
+              <tr><td>Logistic Regression</td><td>1,013</td><td>0,207</td><td>51,8%</td></tr>
+              <tr><td>Random Forest</td><td>1,004</td><td>0,204</td><td>51,2%</td></tr>
+              <tr><td>XGBoost</td><td>1,007</td><td>0,206</td><td>50,9%</td></tr>
             </tbody>
           </table>
         </div>
         <ul class="findings">
-          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,059, 95% интервал [−0,084; −0,032].</span></li>
+          <li><b>Все модели лучше базовой</b><span>Улучшение log loss −0,067, 95% интервал [−0,089; −0,046].</span></li>
           <li><b>Рейтинги Эло помогли</b><span>Улучшение log loss около 0,01 на каждом из трёх сезонов, на которых модель не обучалась.</span></li>
           <li><b>Сложнее не значит точнее</b><span>Разница между четырьмя моделями в пределах статистического шума.</span></li>
           <li><b>Ничью угадать нельзя</b><span>Её средняя вероятность верная (24% против 26%), но ни в одном матче она не самая вероятная.</span></li>
-          <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 14% матчей.</span></li>
+          <li><b>Точный счёт — почти лотерея</b><span>Самый вероятный счёт совпадает примерно в 13% матчей.</span></li>
         </ul>
       </div>
     </div>
@@ -190,7 +192,7 @@
       <ul class="limits">
         <li><h3>Составы и трансферы</h3><p>Только результаты матчей и удары. Травмы, дисквалификации, смена тренера и составы не учитываются.</p></li>
         <li><h3>Кубки и еврокубки</h3><p>В данных только матчи лиги, поэтому усталость после еврокубков модель не видит.</p></li>
-        <li><h3>Рынок точнее</h3><p>Вероятности букмекеров точнее модели (log loss 0,990 против 1,007), особенно в начале сезона, когда модель ещё не знает о летних трансферах. Модель не предназначена для ставок.</p></li>
+        <li><h3>Рынок точнее</h3><p>Вероятности букмекеров точнее модели (log loss 0,987 против 1,007), особенно в начале сезона, когда модель ещё не знает о летних трансферах. Модель не предназначена для ставок.</p></li>
       </ul>
     </div>
   </section>
