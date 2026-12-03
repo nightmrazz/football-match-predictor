@@ -60,7 +60,7 @@
         <ul class="facts">
           <li><b class="num">51,9%</b><span>угаданных исходов на тестовом сезоне</span></li>
           <li><b class="num">−6,3%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">107</b><span>автотестов, включая проверку утечки данных</span></li>
+          <li><b class="num">109</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
@@ -108,6 +108,17 @@
           <p class="status" id="status">Загружаем модель и данные команд…</p>
           <noscript><p class="status error">Для прогноза нужен JavaScript.</p></noscript>
         </div>
+
+        <details class="my-journal" id="my-journal" hidden>
+          <summary>Мой журнал <span id="mj-count"></span></summary>
+          <p class="caption" id="mj-summary"></p>
+          <div class="mj-table"><table class="compare" id="mj-table"></table></div>
+          <p class="caption">Прогнозы хранятся только в этом браузере. Результаты подставляются после еженедельного обновления сайта.</p>
+          <div class="mj-actions">
+            <button type="button" class="btn btn-ghost" id="mj-download">Скачать CSV</button>
+            <button type="button" class="btn btn-ghost" id="mj-clear">Очистить</button>
+          </div>
+        </details>
       </form>
     </div>
   </section>

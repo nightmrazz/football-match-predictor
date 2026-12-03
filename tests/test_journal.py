@@ -59,3 +59,23 @@ def test_per_match_metrics():
     np.testing.assert_allclose(done["log_loss"], -np.log([0.5, 0.2]))
     # RPS for a home win with (0.5, 0.3, 0.2): ((0.5-1)^2 + (0.8-1)^2) / 2
     assert done["rps"].iloc[0] == pytest.approx((0.25 + 0.04) / 2)
+
+
+def test_site_export_is_imported_once(tmp_path):
+    path, export = tmp_path / "j.csv", tmp_path / "site_journal.csv"
+    jr.log_prediction(fake_prediction(), pd.Timestamp("2026-11-23"), "E0", path=path)
+    row = {"logged_at": "2026-12-03T10:00:00", "data_through": "2026-11-30", "league": "SP1", "home": "Barcelona",
+           "away": "Ath Madrid", "p_home": 0.69, "p_draw": 0.17, "p_away": 0.14, "xg_home": 2.44, "xg_away": 0.99,
+           "source": "anything"}
+    pd.DataFrame([row]).to_csv(export, index=False)
+    assert jr.import_site_journal(export, path) == (1, 0)
+    assert jr.import_site_journal(export, path) == (0, 1)  # importing the same file again adds nothing
+    j = jr.load_journal(path)
+    assert len(j) == 2 and j.iloc[-1]["source"] == "site"
+
+
+def test_import_refuses_other_files(tmp_path):
+    bad = tmp_path / "x.csv"
+    pd.DataFrame([{"a": 1}]).to_csv(bad, index=False)
+    with pytest.raises(ValueError, match="not a journal export"):
+        jr.import_site_journal(bad, tmp_path / "j.csv")

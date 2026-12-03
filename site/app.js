@@ -118,9 +118,14 @@
       </table>
       <div class="result-foot">
         <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>
+        <button type="button" class="save-pred" id="save-pred">Сохранить в журнал</button>
         <a class="to-overview" href="#overview">Обзор матча <span aria-hidden="true">↓</span></a>
       </div>`;
     result.setAttribute("aria-busy", "false");
+    current = { data_through: data.data_through, league: league(), home: h, away: a,
+                probs: [r.pH, r.pD, r.pA], xg: [r.lamH, r.lamA] };
+    $("save-pred").addEventListener("click", saveCurrent);
+    markSaved();
     renderMatrix(h, a, r);
     renderOverview(h, a, r);
     try { localStorage.setItem(STORE_KEY, JSON.stringify({ league: league(), home: h, away: a })); } catch (e) {}
@@ -218,6 +223,78 @@
       : "В лиге эти команды не встречались с 2014 года.";
   }
 
+  // ------------------------------------------------------------------ my journal (this browser only)
+  // Saved predictions are scored against this season's results in model.json: a prediction counts for
+  // the first match of the same home and away team played AFTER the data it was made with.
+  const JOURNAL_KEY = "fmp-journal";
+  const OUTCOME = { H: 0, D: 1, A: 2 };
+  let current = null;
+
+  function loadJournal() { try { return JSON.parse(localStorage.getItem(JOURNAL_KEY) || "[]"); } catch (e) { return []; } }
+  function storeJournal(j) { try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(j)); return true; } catch (e) { return false; } }
+  const sameFixture = (e, c) => e.home === c.home && e.away === c.away && e.data_through === c.data_through;
+
+  function resultFor(e) {
+    const games = (data.results && data.results[e.league]) || [];
+    const g = games.find(([date, h, a]) => h === e.home && a === e.away && date > e.data_through);
+    if (!g) return null;
+    const [date, , , hg, ag] = g;
+    return { date, hg, ag, outcome: hg > ag ? "H" : hg === ag ? "D" : "A" };
+  }
+
+  function saveCurrent() {
+    if (!current) return;
+    const j = loadJournal().filter((e) => !sameFixture(e, current));
+    j.push({ ...current, logged_at: new Date().toISOString().slice(0, 19) });
+    if (!storeJournal(j)) { $("save-pred").textContent = "Не удалось сохранить"; return; }
+    renderJournal();
+    markSaved();
+  }
+
+  function markSaved() {
+    const btn = $("save-pred");
+    if (!btn || !current) return;
+    const saved = loadJournal().some((e) => sameFixture(e, current));
+    btn.dataset.saved = saved;
+    btn.textContent = saved ? "Сохранено в журнал ✓" : "Сохранить в журнал";
+  }
+
+  function renderJournal() {
+    const j = loadJournal().slice().reverse();
+    const box = $("my-journal");
+    box.hidden = j.length === 0;
+    if (!j.length) return;
+    $("mj-count").textContent = `(${j.length})`;
+    let n = 0, hits = 0;
+    const rows = j.map((e) => {
+      const r = resultFor(e), best = e.probs.indexOf(Math.max(...e.probs));
+      const probs = e.probs.map((p) => Math.round(p * 100)).join(" · ");
+      let res = `<td>ждёт</td><td>—</td>`;
+      if (r) {
+        n++; const hit = OUTCOME[r.outcome] === best; if (hit) hits++;
+        res = `<td>${r.hg}:${r.ag}<small>${ruDate(r.date)}</small></td><td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;
+      }
+      return `<tr><td>${esc(e.home)} — ${esc(e.away)}<small>сохранён ${ruDate(e.logged_at.slice(0, 10))}</small></td><td>${probs}</td>${res}</tr>`;
+    }).join("");
+    $("mj-table").innerHTML = `<thead><tr><th scope="col">Матч</th><th scope="col">П1 · Н · П2, %</th><th scope="col">Счёт</th><th scope="col">Исход</th></tr></thead><tbody>${rows}</tbody>`;
+    $("mj-summary").textContent = n
+      ? `Сыграно ${n} из ${j.length}: исход угадан в ${hits}.` + (n < 20 ? " На такой выборке это в основном удача." : "")
+      : "Ни один сохранённый матч ещё не сыгран.";
+  }
+
+  function downloadJournal() {
+    const cols = ["logged_at", "data_through", "league", "home", "away", "p_home", "p_draw", "p_away", "xg_home", "xg_away", "source"];
+    const q = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+    const lines = loadJournal().map((e) => [e.logged_at, e.data_through, e.league, e.home, e.away,
+      ...e.probs.map((p) => p.toFixed(4)), e.xg[0].toFixed(3), e.xg[1].toFixed(3), "site"].map(q).join(","));
+    const blob = new Blob([[cols.join(","), ...lines].join("\n") + "\n"], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "site_journal.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   function init(json) {
     data = json;
     $("data-date").textContent = `Результаты по ${ruDate(data.data_through)}`;
@@ -233,7 +310,12 @@
     away.addEventListener("change", render);
     swapBtn.addEventListener("click", () => { const h = home.value; home.value = away.value; away.value = h; render(); });
     $("predict").addEventListener("submit", (e) => e.preventDefault());
+    $("mj-download").addEventListener("click", downloadJournal);
+    $("mj-clear").addEventListener("click", () => {
+      if (confirm("Удалить все сохранённые прогнозы из этого браузера?")) { storeJournal([]); renderJournal(); markSaved(); }
+    });
     render();
+    renderJournal();
   }
 
   function fail(err) {

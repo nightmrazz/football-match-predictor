@@ -838,6 +838,19 @@ for the log loss. Rows marked `backfill` were written after the matches from pre
 with the same data (`data_through` shows the date). The weekly update script (`scripts/update.ps1`) also writes
 the journal report to `reports/update.log`.
 
+**Predictions made on the website.** The site has no server, so it can't write to this file. Instead, under each
+prediction there is a **Сохранить в журнал** button, which keeps the prediction in that browser (localStorage). The
+**Мой журнал** panel lists saved predictions. After each weekly rebuild it fills in the results from this season's
+matches exported with the model. A prediction is matched to the first fixture with the same home and away team
+played after the data it was made with, the same rule as here. **Скачать CSV** exports them in this journal's
+format, and
+
+```bash
+python -m src.journal --import site_journal.csv
+```
+
+adds them here with `source = site`, skipping rows already imported, so they also get the bookmaker comparison.
+
 ## Website
 
 **https://nightmrazz.github.io/football-match-predictor/**
@@ -881,7 +894,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-107 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+109 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

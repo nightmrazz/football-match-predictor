@@ -15,6 +15,7 @@ For the match overview the export also carries:
     minus the same gap with that group set to the training average for both teams
     (`web_explain` is the Python mirror). Home advantage is the gap of two average teams.
   * head-to-head: the last league meetings of every pair of current teams.
+  * this season's results, so predictions saved in the browser ("Мой журнал") can be scored.
 
 Usage:
     python -m src.export_web
@@ -90,12 +91,14 @@ def build_export(matches: pd.DataFrame, goals_artifact: dict) -> dict:
     season = CURRENT_SEASON if (matches["Season"] == CURRENT_SEASON).any() else matches["Season"].max()
     coefs = fit_shot_xg(matches)
 
-    teams, leagues, h2h = {}, {}, {}
+    teams, leagues, h2h, results = {}, {}, {}, {}
     for league, name in LEAGUES.items():
         current = matches[(matches["League"] == league) & (matches["Season"] == season)]
         names = sorted(set(current["HomeTeam"]) | set(current["AwayTeam"]))
         leagues[league] = {"name": name, "teams": names}
         h2h.update(head_to_head(matches, league, names))
+        results[league] = [[str(r.Date.date()), r.HomeTeam, r.AwayTeam, int(r.FTHG), int(r.FTAG)]
+                           for r in current.sort_values("Date").itertuples()]
         # Pair each team with the next one in a cycle: one fixture gives the home vector of the
         # first team and the away vector of the second, so every team gets both with n calls.
         for i, home in enumerate(names):
@@ -117,6 +120,7 @@ def build_export(matches: pd.DataFrame, goals_artifact: dict) -> dict:
         "teams": teams,
         "factors": factor_groups(PER_TEAM_FEATURES),
         "h2h": h2h,
+        "results": results,
     }
 
 

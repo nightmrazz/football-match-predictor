@@ -354,3 +354,18 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
 .h2h-list .res { font: 600 .68rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: .04em; padding: .35rem .45rem; border-radius: 4px; background: var(--surface-2); color: var(--fg-muted); max-width: 8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h2h-list .res.w { background: var(--home-soft); color: var(--home); }
 .h2h-list .res.l { background: var(--away-soft); color: var(--away); }
+
+/* My journal: predictions saved in this browser */
+.save-pred { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .9rem; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--fg); font: 600 var(--step--1)/1 var(--font-body); cursor: pointer; }
+.save-pred:hover { background: var(--surface-2); }
+.save-pred[data-saved="true"] { color: var(--fg-muted); cursor: default; }
+.my-journal { border-top: 1px solid var(--line); padding-top: .9rem; display: grid; gap: .6rem; }
+.my-journal summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
+.my-journal summary span { font-family: var(--font-mono); color: var(--fg-muted); font-weight: 500; }
+.mj-table { overflow-x: auto; }
+.mj-table td small { display: block; color: var(--fg-muted); font-family: var(--font-body); font-weight: 400; }
+.mj-table td.hit { color: var(--accent, var(--fg)); }
+.mj-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.mj-actions .btn { min-height: 44px; }
+.mj-table td:nth-child(2) { white-space: nowrap; }

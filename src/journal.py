@@ -16,6 +16,7 @@ match) from the same football-data.co.uk file, with the margin removed. Odds are
 Usage:
     python -m src.predict --home "Valencia" --away "Osasuna"   # logs automatically
     python -m src.journal                                       # score everything that has a result
+    python -m src.journal --import site_journal.csv             # add predictions saved on the website
 """
 
 from __future__ import annotations
@@ -143,10 +144,35 @@ def summary(done: pd.DataFrame) -> list[str]:
     return lines
 
 
+def import_site_journal(source: Path, path: Path = JOURNAL_FILE) -> tuple[int, int]:
+    """Append predictions exported from the website ("Скачать CSV"); returns (added, already there)."""
+    new = pd.read_csv(source)
+    missing = [c for c in COLUMNS if c not in new.columns]
+    if missing:
+        raise ValueError(f"{source} is not a journal export: missing columns {missing}")
+    new = new[COLUMNS].assign(source="site")
+    old = pd.read_csv(path) if path.exists() else pd.DataFrame(columns=COLUMNS)
+    key = lambda df: df["logged_at"].astype(str) + "|" + df["home"] + "|" + df["away"]
+    fresh = new[~key(new).isin(set(key(old)))]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fresh.to_csv(path, mode="a", header=not path.exists(), index=False)
+    return len(fresh), len(new) - len(fresh)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--path", type=Path, default=JOURNAL_FILE, help="Journal CSV")
+    parser.add_argument("--import", dest="import_file", type=Path, metavar="CSV",
+                        help="add predictions saved on the website (its 'Скачать CSV' file), then report")
     args = parser.parse_args(argv)
+
+    if args.import_file:
+        try:
+            added, skipped = import_site_journal(args.import_file, args.path)
+        except (OSError, ValueError) as exc:
+            print(f"Error: {exc}")
+            return 2
+        print(f"Imported {added} predictions from the website ({skipped} were already in the journal).\n")
 
     journal = load_journal(args.path)
     if journal.empty:
