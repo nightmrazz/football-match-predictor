@@ -91,3 +91,9 @@ def test_auto_saved_site_predictions_are_read_once(tmp_path):
     j = jr.load_journal(path, site_path=site)
     assert len(j) == 2 and set(j["source"]) == {"cli", "site"}
     assert len(jr.load_journal(path)) == 1  # a custom journal path does not pick up the default site file
+
+
+def test_exact_score_counts_when_tied_with_the_most_likely():
+    # xG 1.38 vs 1.00: 1:0 and 1:1 are equally likely (away P(0) = P(1) when lambda = 1)
+    assert jr.score_guessed(1.38, 1.00, 1, 1) and jr.score_guessed(1.38, 1.00, 1, 0)
+    assert not jr.score_guessed(1.38, 1.00, 2, 2)

@@ -310,6 +310,17 @@
     btn.textContent = saved ? "Сохранено в журнал ✓" : "Сохранить в журнал";
   }
 
+  // Exact score "guessed": the actual score was the most likely one, or within TIE_GAP of it. The score matrix
+  // is rebuilt from the saved expected goals, so older entries get the mark too.
+  function scoreHit(e, r) {
+    const n = data.max_goals + 1;
+    let top = 0, total = 0;
+    const m = [...Array(n)].map((_, i) => [...Array(n)].map((_, j) => { const q = poissonPmf(i, e.xg[0]) * poissonPmf(j, e.xg[1]); total += q; return q; }));
+    m.forEach((row) => row.forEach((q) => { if (q > top) top = q; }));
+    const actual = r.hg < n && r.ag < n ? m[r.hg][r.ag] : 0;
+    return actual > 0 && (top - actual) / total < TIE_GAP;
+  }
+
   function renderJournal() {
     const j = loadJournal().slice().reverse();
     $("my-journal").hidden = false;
@@ -319,7 +330,7 @@
       $("mj-summary").textContent = "Пока пусто: нажмите «Сохранить в журнал» под прогнозом.";
       return;
     }
-    let n = 0, hits = 0;
+    let n = 0, hits = 0, scoreHits = 0;
     const rows = j.map((e) => {
       const r = resultFor(e), best = e.probs.indexOf(Math.max(...e.probs));
       const probs = e.probs.map((p) => Math.round(p * 100)).join(" · ");
@@ -330,14 +341,16 @@
       let res = `<td>${wait}</td><td>—</td>`;
       if (r) {
         n++; const hit = OUTCOME[r.outcome] === best; if (hit) hits++;
-        res = `<td>${r.hg}:${r.ag}<small>${ruDate(r.date)}</small></td><td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;
+        const sh = scoreHit(e, r); if (sh) scoreHits++;
+        res = `<td class="${sh ? "hit" : ""}">${r.hg}:${r.ag}${sh ? " ✓" : ""}<small>${sh ? "счёт угадан" : ruDate(r.date)}</small></td>` +
+              `<td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;
       }
       const cloud = token() ? `<span class="cloud" title="${e.synced ? "на GitHub" : "ещё не на GitHub"}">${e.synced ? "☁ ✓" : "☁ …"}</span>` : "";
       return `<tr><td>${esc(e.home)} — ${esc(e.away)}<small>сохранён ${ruDate(e.logged_at.slice(0, 10))}${cloud}</small></td><td>${probs}</td>${res}</tr>`;
     }).join("");
     $("mj-table").innerHTML = `<thead><tr><th scope="col">Матч</th><th scope="col">П1 · Н · П2, %</th><th scope="col">Счёт</th><th scope="col">Исход</th></tr></thead><tbody>${rows}</tbody>`;
     $("mj-summary").textContent = n
-      ? `Сыграно ${n} из ${j.length}: исход угадан в ${hits}.` + (n < 20 ? " На такой выборке это в основном удача." : "")
+      ? `Сыграно ${n} из ${j.length}: исход угадан в ${hits}, точный счёт — в ${scoreHits}.` + (n < 20 ? " На такой выборке это в основном удача." : "")
       : "Ни один сохранённый матч ещё не сыгран.";
   }
 

@@ -35,6 +35,7 @@ COLUMNS = ["logged_at", "data_through", "league", "home", "away", "p_home", "p_d
            "xg_home", "xg_away", "source"]
 OUTCOME_INDEX = {"H": 0, "D": 1, "A": 2}
 MIN_FOR_INTERVAL = 20  # below this a confidence interval is meaningless; only counts are shown
+SCORE_TIE_GAP = 0.003  # an exact score counts as guessed if it was the most likely one or this close to it
 
 
 def log_prediction(p, data_through: pd.Timestamp, league: str, source: str = "cli",
@@ -105,7 +106,20 @@ def score(scored: pd.DataFrame) -> pd.DataFrame:
     done["hit"] = proba.argmax(axis=1) == y
     cum_p, cum_y = np.cumsum(proba, axis=1)[:, :2], np.eye(3)[y].cumsum(axis=1)[:, :2]
     done["rps"] = ((cum_p - cum_y) ** 2).sum(axis=1) / 2
+    if {"xg_home", "xg_away", "FTHG", "FTAG"} <= set(done.columns):
+        done["score_hit"] = [score_guessed(h, a, hg, ag) for h, a, hg, ag in
+                             zip(done["xg_home"], done["xg_away"], done["FTHG"], done["FTAG"])]
+    else:
+        done["score_hit"] = False
     return done
+
+
+def score_guessed(xg_home: float, xg_away: float, home_goals: int, away_goals: int) -> bool:
+    """True if the actual score was the most likely one in the score matrix, or tied with it (SCORE_TIE_GAP)."""
+    from src.train_goals_model import score_matrix
+    m = score_matrix(float(xg_home), float(xg_away))
+    hg, ag = int(home_goals), int(away_goals)
+    return hg < m.shape[0] and ag < m.shape[1] and m.max() - m[hg, ag] < SCORE_TIE_GAP
 
 
 def add_market(done: pd.DataFrame) -> pd.DataFrame:
@@ -138,6 +152,7 @@ def summary(done: pd.DataFrame) -> list[str]:
     lines = [f"Scored predictions: {n}",
              f"  Outcome guessed (highest probability): {int(done['hit'].sum())}/{n} = {done['hit'].mean():.0%}",
              f"  Expected by the model itself:           {done[['p_home', 'p_draw', 'p_away']].max(axis=1).mean():.0%}",
+             f"  Exact score guessed (most likely, or tied with it): {int(done['score_hit'].sum())}/{n}",
              f"  Log loss {done['log_loss'].mean():.3f}   RPS {done['rps'].mean():.3f}"
              "   (test season 2025-26: log loss 1.007, accuracy 51%)"]
     m = done[done["p_market_actual"].notna()]
@@ -202,8 +217,9 @@ def main(argv: list[str] | None = None) -> int:
             p_result=done["p_actual"].map("{:.0%}".format),
             market=done["p_market_actual"].map(lambda v: "-" if pd.isna(v) else f"{v:.0%}"),
             hit=done["hit"].map({True: "yes", False: "no"}),
+            score=done["score_hit"].map({True: "yes", False: "no"}),
             log_loss=done["log_loss"].round(2))
-        print(table[["date", "match", "result", "model_H_D_A", "p_result", "market", "hit", "log_loss"]]
+        print(table[["date", "match", "result", "model_H_D_A", "p_result", "market", "hit", "score", "log_loss"]]
               .to_string(index=False))
         print("\n(p_result / market: probability the model / the bookmakers gave to what actually happened)\n")
         print("\n".join(summary(done)))
