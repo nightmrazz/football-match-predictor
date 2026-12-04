@@ -851,6 +851,18 @@ python -m src.journal --import site_journal.csv
 
 adds them here with `source = site`, skipping rows already imported, so they also get the bookmaker comparison.
 
+**Automatic save to GitHub (optional).** In **Мой журнал** the owner can paste a GitHub fine-grained token, limited to
+this repository with *Contents: Read and write* and preferably with an expiry date. From then on every
+**Сохранить в журнал** also appends the prediction to `reports/site_predictions.csv` in the repository, as one small
+commit. Predictions saved before connecting are sent in one commit. `python -m src.journal` reads that file together
+with the main journal and counts any prediction found in both only once. Run `git pull` first to fetch it.
+
+- **Where the token lives.** It stays in that browser's localStorage and is sent only to `api.github.com`; it is not in
+  the site's code. Visitors without a token save only in their own browser, as before.
+- **No rebuild.** Commits that touch only this file don't trigger the site rebuild (`paths-ignore` in `site.yml`).
+- **Failures.** If GitHub rejects the token or the network fails, the prediction stays in the browser, marked "☁ …",
+  and is sent with the next save.
+
 ## Website
 
 **https://nightmrazz.github.io/football-match-predictor/**
@@ -894,7 +906,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-109 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+110 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

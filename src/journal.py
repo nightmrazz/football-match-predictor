@@ -50,10 +50,22 @@ def log_prediction(p, data_through: pd.Timestamp, league: str, source: str = "cl
     pd.DataFrame([row], columns=COLUMNS).to_csv(path, mode="a", header=not path.exists(), index=False)
 
 
-def load_journal(path: Path = JOURNAL_FILE) -> pd.DataFrame:
-    if not path.exists():
+SITE_FILE = PROJECT_ROOT / "reports" / "site_predictions.csv"  # written by the website's GitHub auto-save
+
+
+def load_journal(path: Path = JOURNAL_FILE, site_path: Path | None = None) -> pd.DataFrame:
+    """The journal; for the default journal also the predictions auto-saved from the website.
+
+    A prediction present in both (auto-saved and also imported from a CSV) counts once.
+    """
+    if site_path is None and path == JOURNAL_FILE:
+        site_path = SITE_FILE
+    parts = [pd.read_csv(p) for p in (path, site_path) if p is not None and Path(p).exists()]
+    if not parts:
         return pd.DataFrame(columns=COLUMNS)
-    j = pd.read_csv(path, parse_dates=["data_through"])
+    j = pd.concat(parts, ignore_index=True)[COLUMNS]
+    j = j.drop_duplicates(subset=["logged_at", "home", "away"], keep="last").reset_index(drop=True)
+    j["data_through"] = pd.to_datetime(j["data_through"])
     return j
 
 

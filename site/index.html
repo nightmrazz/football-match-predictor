@@ -60,7 +60,7 @@
         <ul class="facts">
           <li><b class="num">51,9%</b><span>угаданных исходов на тестовом сезоне</span></li>
           <li><b class="num">−6,3%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">109</b><span>автотестов, включая проверку утечки данных</span></li>
+          <li><b class="num">110</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
@@ -113,7 +113,21 @@
           <summary>Мой журнал <span id="mj-count"></span></summary>
           <p class="caption" id="mj-summary"></p>
           <div class="mj-table"><table class="compare" id="mj-table"></table></div>
-          <p class="caption">Прогнозы хранятся только в этом браузере. Результаты подставляются после еженедельного обновления сайта.</p>
+          <p class="caption" id="mj-where">Прогнозы хранятся только в этом браузере. Результаты подставляются после еженедельного обновления сайта.</p>
+          <div class="gh-sync" id="gh-sync">
+            <p class="block-label">Автосохранение на GitHub</p>
+            <div id="gh-off">
+              <p class="caption">Вставьте свой токен GitHub (fine-grained, доступ только к этому репозиторию, Contents: Read and write). Он хранится только в этом браузере и отправляется только на api.github.com.</p>
+              <div class="gh-row">
+                <input type="password" id="gh-token" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-label="Токен GitHub">
+                <button type="button" class="btn btn-ghost" id="gh-connect">Подключить</button>
+              </div>
+            </div>
+            <div id="gh-on" hidden>
+              <p class="caption" id="gh-status"></p>
+              <button type="button" class="btn btn-ghost" id="gh-disconnect">Отключить</button>
+            </div>
+          </div>
           <div class="mj-actions">
             <button type="button" class="btn btn-ghost" id="mj-download">Скачать CSV</button>
             <button type="button" class="btn btn-ghost" id="mj-clear">Очистить</button>

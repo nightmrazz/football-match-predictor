@@ -79,3 +79,15 @@ def test_import_refuses_other_files(tmp_path):
     pd.DataFrame([{"a": 1}]).to_csv(bad, index=False)
     with pytest.raises(ValueError, match="not a journal export"):
         jr.import_site_journal(bad, tmp_path / "j.csv")
+
+
+def test_auto_saved_site_predictions_are_read_once(tmp_path):
+    path, site = tmp_path / "j.csv", tmp_path / "site_predictions.csv"
+    jr.log_prediction(fake_prediction(), pd.Timestamp("2026-11-23"), "E0", path=path)
+    row = {"logged_at": "2026-12-03T10:00:00", "data_through": "2026-11-30", "league": "SP1", "home": "Barcelona",
+           "away": "Ath Madrid", "p_home": 0.69, "p_draw": 0.17, "p_away": 0.14, "xg_home": 2.44, "xg_away": 0.99,
+           "source": "site"}
+    pd.DataFrame([row, row]).to_csv(site, index=False)  # the same prediction twice
+    j = jr.load_journal(path, site_path=site)
+    assert len(j) == 2 and set(j["source"]) == {"cli", "site"}
+    assert len(jr.load_journal(path)) == 1  # a custom journal path does not pick up the default site file

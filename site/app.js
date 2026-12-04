@@ -289,6 +289,7 @@
     if (!storeJournal(j)) { $("save-pred").textContent = "Не удалось сохранить"; return; }
     renderJournal();
     markSaved();
+    sync();
   }
 
   function markSaved() {
@@ -301,10 +302,13 @@
 
   function renderJournal() {
     const j = loadJournal().slice().reverse();
-    const box = $("my-journal");
-    box.hidden = j.length === 0;
-    if (!j.length) return;
-    $("mj-count").textContent = `(${j.length})`;
+    $("my-journal").hidden = false;
+    $("mj-count").textContent = j.length ? `(${j.length})` : "";
+    if (!j.length) {
+      $("mj-table").innerHTML = "";
+      $("mj-summary").textContent = "Пока пусто: нажмите «Сохранить в журнал» под прогнозом.";
+      return;
+    }
     let n = 0, hits = 0;
     const rows = j.map((e) => {
       const r = resultFor(e), best = e.probs.indexOf(Math.max(...e.probs));
@@ -314,7 +318,8 @@
         n++; const hit = OUTCOME[r.outcome] === best; if (hit) hits++;
         res = `<td>${r.hg}:${r.ag}<small>${ruDate(r.date)}</small></td><td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;
       }
-      return `<tr><td>${esc(e.home)} — ${esc(e.away)}<small>сохранён ${ruDate(e.logged_at.slice(0, 10))}</small></td><td>${probs}</td>${res}</tr>`;
+      const cloud = token() ? `<span class="cloud" title="${e.synced ? "на GitHub" : "ещё не на GitHub"}">${e.synced ? "☁ ✓" : "☁ …"}</span>` : "";
+      return `<tr><td>${esc(e.home)} — ${esc(e.away)}<small>сохранён ${ruDate(e.logged_at.slice(0, 10))}${cloud}</small></td><td>${probs}</td>${res}</tr>`;
     }).join("");
     $("mj-table").innerHTML = `<thead><tr><th scope="col">Матч</th><th scope="col">П1 · Н · П2, %</th><th scope="col">Счёт</th><th scope="col">Исход</th></tr></thead><tbody>${rows}</tbody>`;
     $("mj-summary").textContent = n
@@ -335,6 +340,100 @@
     URL.revokeObjectURL(a.href);
   }
 
+  // ------------------------------------------------------------------ auto-save to GitHub (optional)
+  // With the owner's fine-grained token (this repository only, Contents: write), every saved prediction is
+  // appended to reports/site_predictions.csv in the repository, which `python -m src.journal` reads too.
+  // The token stays in this browser's localStorage and is sent only to api.github.com.
+  const TOKEN_KEY = "fmp-gh-token";
+  const SITE_FILE = "reports/site_predictions.csv";
+  const CSV_COLS = ["logged_at", "data_through", "league", "home", "away", "p_home", "p_draw", "p_away", "xg_home", "xg_away", "source"];
+  const REPO = (() => {
+    const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "nightmrazz";
+    const name = location.hostname.endsWith(".github.io") ? location.pathname.split("/")[1] : "football-match-predictor";
+    return `${owner}/${name || "football-match-predictor"}`;
+  })();
+  let syncing = Promise.resolve();
+
+  const token = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } };
+  const csvLine = (e) => [e.logged_at, e.data_through, e.league, e.home, e.away, ...e.probs.map((p) => p.toFixed(4)),
+    e.xg[0].toFixed(3), e.xg[1].toFixed(3), "site"].map((v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)).join(",");
+  const b64encode = (text) => { let s = ""; for (const byte of new TextEncoder().encode(text)) s += String.fromCharCode(byte); return btoa(s); };
+  const b64decode = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
+
+  async function gh(path, options = {}) {
+    const r = await fetch(`https://api.github.com/repos/${REPO}${path ? "/" + path : ""}`, {
+      ...options, headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token()}`, ...(options.headers || {}) } });
+    if (r.status === 404 && !options.method) return null;
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    return r.json();
+  }
+
+  // Append the not-yet-synced predictions in one commit; retried once if the file changed meanwhile.
+  async function pushPending(attempt = 0) {
+    const j = loadJournal(), pending = j.filter((e) => !e.synced);
+    if (!token() || !pending.length) return 0;
+    const file = await gh(`contents/${SITE_FILE}`);
+    const old = file ? b64decode(file.content) : CSV_COLS.join(",") + "\n";
+    const text = old + (old.endsWith("\n") ? "" : "\n") + pending.map(csvLine).join("\n") + "\n";
+    const label = pending.length === 1 ? `${pending[0].home} - ${pending[0].away}` : `${pending.length} predictions`;
+    try {
+      await gh(`contents/${SITE_FILE}`, { method: "PUT", body: JSON.stringify({
+        message: `Add site prediction: ${label}`, content: b64encode(text), ...(file ? { sha: file.sha } : {}) }) });
+    } catch (err) {
+      if (attempt === 0 && /409|422/.test(err.message)) return pushPending(1);
+      throw err;
+    }
+    const done = new Set(pending.map((e) => e.logged_at + e.home + e.away));
+    storeJournal(loadJournal().map((e) => done.has(e.logged_at + e.home + e.away) ? { ...e, synced: true } : e));
+    return pending.length;
+  }
+
+  function sync() {
+    syncing = syncing.then(async () => {
+      if (!token()) return;
+      setGhStatus("Сохраняем на GitHub…");
+      try {
+        const n = await pushPending();
+        setGhStatus(n ? `Сохранено на GitHub: ${n}.` : "Все прогнозы уже на GitHub.");
+      } catch (err) {
+        setGhStatus(err.message.includes("401") || err.message.includes("403")
+          ? "GitHub отклонил токен: проверьте права (Contents: Read and write) и срок действия." : `Не удалось сохранить на GitHub (${err.message}). Прогноз остался в браузере, повторим при следующем сохранении.`, true);
+      }
+      renderJournal();
+    });
+    return syncing;
+  }
+
+  function setGhStatus(text, error = false) {
+    const el = $("gh-status");
+    el.textContent = `${text} Репозиторий: ${REPO}.`;
+    el.classList.toggle("gh-error", error);
+  }
+
+  function renderGh() {
+    const on = !!token();
+    $("gh-off").hidden = on;
+    $("gh-on").hidden = !on;
+    $("mj-where").textContent = on
+      ? "Прогнозы сохраняются в этом браузере и в файле reports/site_predictions.csv на GitHub."
+      : "Прогнозы хранятся только в этом браузере. Результаты подставляются после еженедельного обновления сайта.";
+  }
+
+  async function connectGh() {
+    const value = $("gh-token").value.trim();
+    if (!value) return;
+    try { localStorage.setItem(TOKEN_KEY, value); } catch (e) { return; }
+    $("gh-token").value = "";
+    renderGh();
+    try {
+      if (!(await gh(""))) throw new Error("not found");  // can the token see the repository at all?
+      setGhStatus("Подключено.");
+      sync();
+    } catch (err) {
+      setGhStatus("Токен не подошёл: проверьте, что он выдан на этот репозиторий.", true);
+    }
+  }
+
   function init(json) {
     data = json;
     $("data-date").textContent = `Результаты по ${ruDate(data.data_through)}`;
@@ -351,6 +450,13 @@
     swapBtn.addEventListener("click", () => { const h = home.value; home.value = away.value; away.value = h; render(); });
     $("predict").addEventListener("submit", (e) => e.preventDefault());
     $("mj-download").addEventListener("click", downloadJournal);
+    $("gh-connect").addEventListener("click", connectGh);
+    $("gh-disconnect").addEventListener("click", () => {
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+      renderGh(); renderJournal();
+    });
+    renderGh();
+    if (token()) { setGhStatus("Подключено."); sync(); }
     $("mj-clear").addEventListener("click", () => {
       if (confirm("Удалить все сохранённые прогнозы из этого браузера?")) { storeJournal([]); renderJournal(); markSaved(); }
     });

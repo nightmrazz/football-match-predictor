@@ -8,6 +8,8 @@ on:
   workflow_dispatch:       # "Run workflow" button on the Actions tab
   push:
     branches: [main]
+    paths-ignore:
+      - reports/site_predictions.csv   # predictions saved from the website
 
 permissions:
   contents: read
