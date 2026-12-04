@@ -119,6 +119,7 @@
     const share = (p) => (p * 100).toFixed(1);
     const mk = markets(r.matrix);
     const tie = tieNote(h, a, r);
+    const played = justPlayed(league(), h, a);
 
     result.innerHTML = `
       <h3 class="visually-hidden">${esc(h)} (дома) — ${esc(a)}</h3>
@@ -156,6 +157,7 @@
           <tr><td>xG пропускает за матч, 5 игр</td>${pair(xaH, xaA, dec, true)}</tr>
         </tbody>
       </table>
+      ${played ? `<p class="played-note">Матч ${ruDate(played.date)} уже сыгран (${played.hg}:${played.ag}), и модель знает этот результат. Сохранённый прогноз засчитается для <b>следующей</b> встречи ${esc(h)} (дома) и ${esc(a)}.</p>` : ""}
       <div class="result-foot">
         <p class="status">Модель не знает о составах и травмах. Прогноз — вероятность, а не гарантия.</p>
         <button type="button" class="save-pred" id="save-pred">Сохранить в журнал</button>
@@ -163,7 +165,7 @@
       </div>`;
     result.setAttribute("aria-busy", "false");
     current = { data_through: data.data_through, league: league(), home: h, away: a,
-                probs: [r.pH, r.pD, r.pA], xg: [r.lamH, r.lamA] };
+                probs: [r.pH, r.pD, r.pA], xg: [r.lamH, r.lamA], ...(played ? { played_before: played.date } : {}) };
     $("save-pred").addEventListener("click", saveCurrent);
     markSaved();
     renderMatrix(h, a, r);
@@ -282,6 +284,14 @@
     return { date, hg, ag, outcome: hg > ag ? "H" : hg === ag ? "D" : "A" };
   }
 
+  // The same home-away pairing played in the last 14 days of the data: a prediction made now is for their NEXT meeting.
+  function justPlayed(lg, h, a, through = data.data_through) {
+    const games = (data.results && data.results[lg]) || [];
+    const limit = new Date(new Date(through).getTime() - 14 * 86400000).toISOString().slice(0, 10);
+    const g = games.filter(([date, gh, ga]) => gh === h && ga === a && date <= through && date >= limit).pop();
+    return g ? { date: g[0], hg: g[3], ag: g[4] } : null;
+  }
+
   function saveCurrent() {
     if (!current) return;
     const j = loadJournal().filter((e) => !sameFixture(e, current));
@@ -313,7 +323,11 @@
     const rows = j.map((e) => {
       const r = resultFor(e), best = e.probs.indexOf(Math.max(...e.probs));
       const probs = e.probs.map((p) => Math.round(p * 100)).join(" · ");
-      let res = `<td>ждёт</td><td>—</td>`;
+      const before = e.played_before || (justPlayed(e.league, e.home, e.away, e.data_through) || {}).date;  // also for older entries
+      const wait = before
+        ? `ждёт следующей встречи<small>матч ${ruDate(before)} был до прогноза</small>`
+        : `ждёт матча<small>прогноз на данных по ${ruDate(e.data_through)}</small>`;
+      let res = `<td>${wait}</td><td>—</td>`;
       if (r) {
         n++; const hit = OUTCOME[r.outcome] === best; if (hit) hits++;
         res = `<td>${r.hg}:${r.ag}<small>${ruDate(r.date)}</small></td><td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;

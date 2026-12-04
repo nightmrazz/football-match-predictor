@@ -401,3 +401,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
 .gh-row .btn, #gh-on .btn { min-height: 44px; }
 .mj-table td .cloud { color: var(--fg-muted); font-size: .8rem; margin-left: .3rem; }
 .gh-error { color: var(--error); }
+
+/* The pairing has just been played: the prediction is for their next meeting */
+.played-note { font-size: var(--step--1); line-height: 1.45; padding: .6rem .75rem; border-radius: var(--radius-sm);
+  background: var(--away-soft); color: var(--fg); border-left: 4px solid var(--away); }
+.mj-table td { vertical-align: top; }
