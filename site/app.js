@@ -71,6 +71,39 @@
     fillSelect(away, teams, a);
   }
 
+  // "Both teams to score" and "over 2.5 goals" from the score matrix (the same numbers as the overview).
+  function markets(matrix) {
+    let over25 = 0, h0 = 0, a0 = 0;
+    matrix.forEach((row, i) => row.forEach((q, j) => { if (i + j >= 3) over25 += q; if (i === 0) h0 += q; if (j === 0) a0 += q; }));
+    return { btts: 1 - h0 - a0 + matrix[0][0], over25 };
+  }
+
+  // When the two most likely scores are (almost) equally likely, say what they have in common: that
+  // statement is far more likely than either exact score. All numbers come from the score matrix.
+  const TIE_GAP = 0.003;
+  const goalsWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "гол" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "гола" : "голов");
+
+  function tieNote(h, a, r) {
+    const [[i1, j1, p1], [i2, j2, p2]] = r.top;
+    if (p1 - p2 >= TIE_GAP) return "";
+    const sum = (test) => r.matrix.reduce((s, row, i) => s + row.reduce((t, q, j) => t + (test(i, j) ? q : 0), 0), 0);
+    let what, p;
+    if (i1 === i2) { what = `${esc(h)} забьёт ровно ${i1} ${goalsWord(i1)}`; p = sum((i) => i === i1); }
+    else if (j1 === j2) { what = `${esc(a)} забьёт ровно ${j1} ${goalsWord(j1)}`; p = sum((i, j) => j === j1); }
+    else if (i1 - j1 === i2 - j2) {
+      const d = i1 - j1;
+      what = d === 0 ? "ничья" : `${esc(d > 0 ? h : a)} выиграет с разницей в ${Math.abs(d)} ${Math.abs(d) === 1 ? "мяч" : "мяча"}`;
+      p = sum((i, j) => i - j === d);
+    } else if (i1 + j1 === i2 + j2) { what = `всего ${i1 + j1} ${goalsWord(i1 + j1)} в матче`; p = sum((i, j) => i + j === i1 + j1); }
+    const head = `${i1}:${j1} и ${i2}:${j2} почти поровну — ${pct(p1)} и ${pct(p2)}`;
+    return what ? `
+      <div class="tie-callout">
+        <p class="tie-head">${head}</p>
+        <div class="tie-main"><b>${pct(p)}</b><span>${what}</span></div>
+        <p class="tie-foot">Это общее у обоих счетов, и оно в ${dec(p / p1, 1)} раза вероятнее любого из них.</p>
+      </div>` : `<p class="tie-note">${head}.</p>`;
+  }
+
   function render() {
     syncDisabled();
     const h = home.value, a = away.value, r = predict(h, a);
@@ -84,6 +117,8 @@
       return `<td class="${uBetter ? "lead" : ""}">${fmt(u)}</td><td class="${vBetter ? "lead" : ""}">${fmt(v)}</td>`;
     };
     const share = (p) => (p * 100).toFixed(1);
+    const mk = markets(r.matrix);
+    const tie = tieNote(h, a, r);
 
     result.innerHTML = `
       <h3 class="visually-hidden">${esc(h)} (дома) — ${esc(a)}</h3>
@@ -95,6 +130,10 @@
         </div>
         <div class="board-team away"><small>Гости</small><b>${esc(a)}</b></div>
       </div>
+      <ul class="markets-board" aria-label="Популярные рынки">
+        <li><small>Обе забьют</small><b>${pct(mk.btts)}</b><span>да</span></li>
+        <li><small>Тотал голов</small><b>${pct(mk.over25)}</b><span>больше 2,5</span></li>
+      </ul>
       <div>
         <div class="split" aria-hidden="true"><i class="h" style="flex-basis:${share(r.pH)}%"></i><i class="d" style="flex-basis:${share(r.pD)}%"></i><i class="a" style="flex-basis:${share(r.pA)}%"></i></div>
         <ul class="split-legend" aria-label="Вероятности исхода">
@@ -105,7 +144,8 @@
       </div>
       <div>
         <p class="block-label">Самые вероятные счета</p>
-        <ul class="scores">${r.top.map(([i, j, p]) => `<li>${i}:${j}<small>${pct(p)}</small></li>`).join("")}</ul>
+        <ul class="scores">${r.top.map(([i, j, p], k) => `<li class="${k === 1 && tie ? "tie" : ""}">${i}:${j}<small>${pct(p)}</small></li>`).join("")}</ul>
+        ${tie}
       </div>
       <table class="compare">
         <caption class="visually-hidden">Сила команд и создание моментов</caption>
