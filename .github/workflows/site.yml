@@ -4,7 +4,7 @@ name: Update and deploy site
 
 on:
   schedule:
-    - cron: "0 6 * * 2"   # Tuesdays 06:00 UTC, after the weekend's results are published
+    - cron: "30 22 * * *"  # daily 22:30 UTC: today's results (provisional) and the next fixtures
   workflow_dispatch:       # "Run workflow" button on the Actions tab
   push:
     branches: [main]
@@ -25,9 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -37,7 +37,7 @@ jobs:
 
       # Complete seasons never change, so they are cached; the current season is always re-downloaded.
       - name: Cache complete seasons
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/raw
           key: raw-${{ hashFiles('src/data_loader.py') }}-${{ github.run_id }}
@@ -56,15 +56,17 @@ jobs:
         run: python -m pytest -q -p no:warnings
 
       - name: Export model for the website
+        env:
+          API_NINJAS_KEY: ${{ secrets.API_NINJAS_KEY }}   # optional: fixtures and provisional results
         run: python -m src.export_web
 
       # Versioned asset URLs, so browsers never pair a new page with a cached old script or stylesheet.
       - name: Stamp asset versions
         run: sed -i "s/?v=dev/?v=${GITHUB_SHA::7}/g" site/index.html
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
@@ -76,4 +78,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

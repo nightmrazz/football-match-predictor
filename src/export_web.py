@@ -16,6 +16,8 @@ For the match overview the export also carries:
     (`web_explain` is the Python mirror). Home advantage is the gap of two average teams.
   * head-to-head: the last league meetings of every pair of current teams.
   * this season's results, so predictions saved in the browser ("Мой журнал") can be scored.
+  * from API Ninjas (only when API_NINJAS_KEY is set): the next FIXTURE_DAYS of fixtures ("Матчи тура")
+    and provisional results of matches finished after the football-data.co.uk data ends.
 
 Usage:
     python -m src.export_web
@@ -175,13 +177,50 @@ def web_explain(export: dict, home: str, away: str) -> dict:
     return effects
 
 
+FIXTURE_DAYS = 7
+
+
+def schedule_export(league_matches: pd.DataFrame, data_through: pd.Timestamp, now: pd.Timestamp) -> dict:
+    """Upcoming fixtures and provisional results in the site's compact format.
+
+    fixtures: [kickoff ISO UTC, home, away] per league, kickoff between now and now + FIXTURE_DAYS.
+    live_results: [date, home, away, hg, ag] per league, finished after the football-data data ends.
+    """
+    lm = league_matches
+    upcoming = lm[(lm["status"] == "scheduled") & (lm["start"] > now) & (lm["start"] <= now + pd.Timedelta(days=FIXTURE_DAYS))]
+    finished = lm[(lm["status"] == "final") & (lm["start"].dt.tz_localize(None).dt.normalize() > data_through)]
+    fixtures, live = {}, {}
+    for league in lm["League"].unique():
+        f = upcoming[upcoming["League"] == league].sort_values("start")
+        fixtures[league] = [[r.start.strftime("%Y-%m-%dT%H:%M:%SZ"), r.home, r.away] for r in f.itertuples()]
+        d = finished[finished["League"] == league].sort_values("start")
+        live[league] = [[str(r.start.date()), r.home, r.away, int(r.hg), int(r.ag)] for r in d.itertuples()]
+    return {"fixtures": fixtures, "live_results": live}
+
+
+def add_schedule(export: dict, matches: pd.DataFrame) -> dict:
+    """Adds API Ninjas fixtures and provisional results; without a key the site simply hides them."""
+    try:
+        from src.api_ninjas import league_matches
+        teams = {lg: v["teams"] for lg, v in export["leagues"].items()}
+        extra = schedule_export(league_matches(teams), matches["Date"].max(), pd.Timestamp.now(tz="UTC"))
+    except Exception as exc:  # no key or no network: everything else on the site still works
+        print(f"Fixtures and provisional results skipped ({type(exc).__name__}: {exc})")
+        extra = {"fixtures": {}, "live_results": {}}
+    export.update(extra, schedule_updated=pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%dT%H:%MZ"))
+    return export
+
+
 def main() -> None:
-    export = build_export(load_processed(), tg.load_goals_artifact(FINAL_GOALS_FILE))
+    matches = load_processed()
+    export = add_schedule(build_export(matches, tg.load_goals_artifact(FINAL_GOALS_FILE)), matches)
     EXPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
     EXPORT_FILE.write_text(json.dumps(export, separators=(",", ":")), encoding="utf-8")
     n = sum(len(lg["teams"]) for lg in export["leagues"].values())
     print(f"Wrote {EXPORT_FILE} ({EXPORT_FILE.stat().st_size / 1024:.0f} KB): {n} teams, "
-          f"data through {export['data_through']}, feature set '{export['feature_set']}'")
+          f"data through {export['data_through']}, feature set '{export['feature_set']}'; "
+          f"{sum(map(len, export['fixtures'].values()))} upcoming fixtures, "
+          f"{sum(map(len, export['live_results'].values()))} provisional results")
 
 
 if __name__ == "__main__":

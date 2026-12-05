@@ -84,7 +84,8 @@ def attach_results(journal: pd.DataFrame, matches: pd.DataFrame) -> pd.DataFrame
             row.update({"Date": pd.NaT, "FTHG": np.nan, "FTAG": np.nan, "FTR": None})
         else:
             m = played.iloc[0]
-            row.update({"Date": m["Date"], "FTHG": m["FTHG"], "FTAG": m["FTAG"], "FTR": m["FTR"]})
+            row.update({"Date": m["Date"], "FTHG": m["FTHG"], "FTAG": m["FTAG"], "FTR": m["FTR"],
+                        "provisional": bool(m.get("provisional", False))})
         rows.append(row)
     out = pd.DataFrame(rows)
     if out.empty:
@@ -186,6 +187,29 @@ def import_site_journal(source: Path, path: Path = JOURNAL_FILE) -> tuple[int, i
     return len(fresh), len(new) - len(fresh)
 
 
+def with_provisional_results(matches: pd.DataFrame) -> pd.DataFrame:
+    """football-data.co.uk results plus, where it has not caught up yet, final scores from API Ninjas.
+
+    Provisional rows are flagged; once football-data.co.uk has the match, its row is used instead.
+    Without an API Ninjas key (or network) the football-data results are returned unchanged.
+    """
+    try:
+        from src.api_ninjas import league_matches
+        current = matches[matches["Season"] == matches["Season"].max()]
+        teams = {lg: sorted(set(current.loc[current["League"] == lg, "HomeTeam"])) for lg in current["League"].unique()}
+        lm = league_matches(teams)
+    except Exception:
+        return matches
+    done = lm[(lm["status"] == "final") & (lm["start"].dt.tz_localize(None).dt.normalize() > matches["Date"].max())]
+    if done.empty:
+        return matches
+    extra = pd.DataFrame({"League": done["League"], "Date": done["start"].dt.tz_localize(None).dt.normalize(),
+                          "HomeTeam": done["home"], "AwayTeam": done["away"],
+                          "FTHG": done["hg"].astype(int), "FTAG": done["ag"].astype(int), "provisional": True})
+    extra["FTR"] = np.select([extra["FTHG"] > extra["FTAG"], extra["FTHG"] == extra["FTAG"]], ["H", "D"], "A")
+    return pd.concat([matches.assign(provisional=False), extra], ignore_index=True).sort_values("Date", kind="mergesort")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--path", type=Path, default=JOURNAL_FILE, help="Journal CSV")
@@ -205,14 +229,15 @@ def main(argv: list[str] | None = None) -> int:
     if journal.empty:
         print(f"No predictions logged yet ({args.path}). Make one with `python -m src.predict`.")
         return 0
-    scored = attach_results(journal, load_processed())
+    scored = attach_results(journal, with_provisional_results(load_processed()))
     pending = scored[scored["FTR"].isna()]
     done = score(scored)
     if not done.empty:
         done = add_market(done)
         table = done.assign(
             date=done["Date"].dt.date, match=done["home"] + " - " + done["away"],
-            result=done["FTHG"].astype(int).astype(str) + ":" + done["FTAG"].astype(int).astype(str),
+            result=done["FTHG"].astype(int).astype(str) + ":" + done["FTAG"].astype(int).astype(str)
+                   + np.where(done.get("provisional", pd.Series(False, index=done.index)).eq(True), "*", ""),
             model_H_D_A=[f"{h:.0%}/{d:.0%}/{a:.0%}" for h, d, a in zip(done["p_home"], done["p_draw"], done["p_away"])],
             p_result=done["p_actual"].map("{:.0%}".format),
             market=done["p_market_actual"].map(lambda v: "-" if pd.isna(v) else f"{v:.0%}"),
@@ -221,7 +246,8 @@ def main(argv: list[str] | None = None) -> int:
             log_loss=done["log_loss"].round(2))
         print(table[["date", "match", "result", "model_H_D_A", "p_result", "market", "hit", "score", "log_loss"]]
               .to_string(index=False))
-        print("\n(p_result / market: probability the model / the bookmakers gave to what actually happened)\n")
+        print("\n(p_result / market: probability the model / the bookmakers gave to what actually happened;"
+              "\n * provisional result from API Ninjas, bookmaker odds come with football-data.co.uk)\n")
         print("\n".join(summary(done)))
     if len(pending):
         print(f"\nWaiting for results ({len(pending)}): "

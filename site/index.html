@@ -27,6 +27,7 @@
     <nav aria-label="Разделы">
       <ul>
         <li><a href="#predict">Прогноз</a></li>
+        <li><a href="#fixtures">Тур</a></li>
         <li><a href="#overview">Обзор</a></li>
         <li><a href="#how">Как работает</a></li>
         <li><a href="#results">Результаты</a></li>
@@ -60,7 +61,7 @@
         <ul class="facts">
           <li><b class="num">51,9%</b><span>угаданных исходов на тестовом сезоне</span></li>
           <li><b class="num">−6,3%</b><span>log loss относительно базовой модели</span></li>
-          <li><b class="num">110</b><span>автотестов, включая проверку утечки данных</span></li>
+          <li><b class="num">114</b><span>автотестов, включая проверку утечки данных</span></li>
         </ul>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#predict">Сделать прогноз</a>
@@ -134,6 +135,26 @@
           </div>
         </details>
       </form>
+    </div>
+  </section>
+
+  <section id="fixtures" aria-labelledby="fixtures-title" hidden>
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow"><span class="dot"></span>Матчи тура</p>
+        <h2 id="fixtures-title">Ближайшие матчи с прогнозами</h2>
+        <p id="fx-sub">Нажмите на матч, чтобы открыть полный прогноз, или сохраните весь тур в журнал одной кнопкой.</p>
+      </div>
+      <div class="fx-bar">
+        <div class="fx-filter" role="group" aria-label="Лига">
+          <button type="button" class="chip" data-league="" aria-pressed="true">Все</button>
+          <button type="button" class="chip" data-league="E0" aria-pressed="false">АПЛ</button>
+          <button type="button" class="chip" data-league="SP1" aria-pressed="false">Ла Лига</button>
+          <button type="button" class="chip" data-league="I1" aria-pressed="false">Серия А</button>
+        </div>
+        <button type="button" class="btn btn-primary" id="fx-save-all">Сохранить весь тур</button>
+      </div>
+      <div id="fx-list" class="fx-list" aria-live="polite"></div>
     </div>
   </section>
 

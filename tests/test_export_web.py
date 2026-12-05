@@ -89,3 +89,18 @@ def test_head_to_head_is_newest_first_limited_and_keyed_by_sorted_pair():
     out = head_to_head(m, "E0", ["A", "B"], limit=3)
     assert list(out) == ["A|B"]  # C is not a current team
     assert [g[0] for g in out["A|B"]] == ["2020-01-01", "2019-01-01", "2018-01-01"]
+
+
+def test_schedule_export_keeps_upcoming_fixtures_and_results_after_the_data():
+    import pandas as pd
+    from src.export_web import schedule_export
+    ts = lambda s: pd.Timestamp(s, tz="UTC")
+    lm = pd.DataFrame([
+        {"League": "E0", "start": ts("2026-12-03 20:00"), "status": "final", "home": "A", "away": "B", "hg": 1, "ag": 1},  # in data
+        {"League": "E0", "start": ts("2026-12-05 15:00"), "status": "final", "home": "C", "away": "D", "hg": 0, "ag": 2},
+        {"League": "E0", "start": ts("2026-12-06 14:00"), "status": "scheduled", "home": "E", "away": "F", "hg": None, "ag": None},
+        {"League": "E0", "start": ts("2026-12-30 14:00"), "status": "scheduled", "home": "G", "away": "H", "hg": None, "ag": None},
+    ])
+    out = schedule_export(lm, pd.Timestamp("2026-12-03"), ts("2026-12-05 23:00"))
+    assert out["live_results"]["E0"] == [["2026-12-05", "C", "D", 0, 2]]
+    assert out["fixtures"]["E0"] == [["2026-12-06T14:00:00Z", "E", "F"]]  # the Dec 30 match is more than a week ahead

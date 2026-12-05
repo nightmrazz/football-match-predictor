@@ -97,3 +97,13 @@ def test_exact_score_counts_when_tied_with_the_most_likely():
     # xG 1.38 vs 1.00: 1:0 and 1:1 are equally likely (away P(0) = P(1) when lambda = 1)
     assert jr.score_guessed(1.38, 1.00, 1, 1) and jr.score_guessed(1.38, 1.00, 1, 0)
     assert not jr.score_guessed(1.38, 1.00, 2, 2)
+
+
+def test_provisional_results_are_flagged_and_used_until_football_data_has_them():
+    m = matches(("A", "B", "2026-11-29", 1, 0)).assign(provisional=False)
+    prov = matches(("C", "D", "2026-12-05", 2, 2)).assign(provisional=True)
+    j = pd.DataFrame([{**{c: None for c in jr.COLUMNS}, "logged_at": "x", "data_through": pd.Timestamp("2026-11-23"),
+                       "league": "E0", "home": "C", "away": "D", "p_home": .5, "p_draw": .3, "p_away": .2,
+                       "xg_home": 1.5, "xg_away": 1.0}])
+    scored = jr.attach_results(j, pd.concat([m, prov], ignore_index=True))
+    assert scored.loc[0, "FTR"] == "D" and bool(scored.loc[0, "provisional"]) is True

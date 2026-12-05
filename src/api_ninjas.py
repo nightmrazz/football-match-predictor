@@ -53,23 +53,28 @@ def _get(**params) -> list[dict]:
     return data
 
 
+def _season(comp: str, refresh: bool = False, max_age_hours: float = CACHE_HOURS) -> list[dict]:
+    """Every match of one competition this season (50 per page), cached in CACHE_DIR."""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    path = CACHE_DIR / f"{comp}.json"
+    fresh = path.exists() and time.time() - path.stat().st_mtime < max_age_hours * 3600
+    if refresh or not fresh:
+        matches, offset = [], 0
+        while True:
+            page = _get(league=comp, season=SEASON, offset=offset)  # without season: today only
+            matches += page
+            if len(page) < 50:
+                break
+            offset += 50
+        path.write_text(json.dumps(matches, ensure_ascii=False), encoding="utf-8")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def european_matches(refresh: bool = False) -> pd.DataFrame:
     """All current-season European matches (team names, kickoff in UTC), cached for a day."""
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     rows = []
     for comp in COMPETITIONS:
-        path = CACHE_DIR / f"{comp}.json"
-        fresh = path.exists() and time.time() - path.stat().st_mtime < CACHE_HOURS * 3600
-        if refresh or not fresh:
-            matches, offset = [], 0
-            while True:
-                page = _get(league=comp, season=SEASON, offset=offset)  # without season: today only
-                matches += page
-                if len(page) < 50:
-                    break
-                offset += 50
-            path.write_text(json.dumps(matches, ensure_ascii=False), encoding="utf-8")
-        for m in json.loads(path.read_text(encoding="utf-8")):
+        for m in _season(comp, refresh):
             if m.get("status") in ("canceled", "postponed"):
                 continue
             for side in ("home_team", "away_team"):
@@ -120,6 +125,34 @@ def europe_context(team: str, kickoff: pd.Timestamp, matches: pd.DataFrame) -> d
     pick = lambda d: None if d.empty else (d.iloc[0]["competition"].upper(), d.iloc[0]["start"])
     return {"in_europe": True, "name": name, "before": pick(before.sort_values("start", ascending=False)),
             "after": pick(after.sort_values("start"))}
+
+
+# Project league code -> API Ninjas league value.
+LEAGUE_CODES = {"E0": "epl", "SP1": "laliga", "I1": "seriea"}
+
+
+def league_matches(our_teams: dict[str, list[str]], refresh: bool = False, max_age_hours: float = 1) -> pd.DataFrame:
+    """This season's league matches from API Ninjas with OUR team names (football-data spelling).
+
+    our_teams: league code -> current team names in the project's data. Matches whose teams can't be
+    mapped are dropped rather than guessed. Columns: League, start (UTC), status, home, away, hg, ag.
+    Scores are filled only for finished matches (the free plan hides live scores).
+    """
+    rows = []
+    for league, comp in LEAGUE_CODES.items():
+        raw = _season(comp, refresh, max_age_hours)
+        names = sorted({m[s]["name"] for m in raw for s in ("home_team", "away_team")})
+        to_ours = {match_team(t, names): t for t in our_teams.get(league, [])}
+        to_ours.pop(None, None)
+        for m in raw:
+            h, a = to_ours.get(m["home_team"]["name"]), to_ours.get(m["away_team"]["name"])
+            if h is None or a is None:
+                continue
+            final = m.get("status") == "final"
+            rows.append({"League": league, "start": pd.Timestamp(m["start_time"]), "status": m.get("status"),
+                         "home": h, "away": a, "hg": m.get("home_score") if final else None,
+                         "ag": m.get("away_score") if final else None})
+    return pd.DataFrame(rows, columns=["League", "start", "status", "home", "away", "hg", "ag"])
 
 
 COMPETITION_NAMES = {"ucl": "Champions League", "uel": "Europa League", "uecl": "Conference League"}

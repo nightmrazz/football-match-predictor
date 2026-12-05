@@ -863,6 +863,20 @@ with the main journal and counts any prediction found in both only once. Run `gi
 - **Failures.** If GitHub rejects the token or the network fails, the prediction stays in the browser, marked "☁ …",
   and is sent with the next save.
 
+**Upcoming fixtures and provisional results (API Ninjas).** If the repository secret `API_NINJAS_KEY` is set, the
+site build also exports two things from the free API Ninjas plan. The key is used only at build time and never
+reaches the browser:
+
+- **Fixtures.** The next 7 days of fixtures of the three leagues. The page lists them as **Матчи тура** with the
+  model's probabilities and most likely score. Tapping a fixture opens its full prediction. **Сохранить** stores
+  one match, and **Сохранить весь тур** stores all of them (or the selected league) in one go.
+- **Provisional results.** Final scores of matches played after the football-data.co.uk data ends. The journal uses
+  them right away, marked **предв.**, until football-data.co.uk publishes the match. `python -m src.journal` does
+  the same (marked `*`), but the bookmaker comparison waits for football-data.co.uk.
+
+API Ninjas team names are mapped to football-data names through an explicit alias table; unmapped matches are
+dropped, not guessed. The site is now rebuilt daily at 22:30 UTC, so the day's results appear the same evening.
+
 ## Website
 
 **https://nightmrazz.github.io/football-match-predictor/**
@@ -894,7 +908,7 @@ about 70 KB to the exported JSON.
 `tests/test_export_web.py` checks that predictions computed from the exported JSON equal the CLI's (to 1e-5). Locally,
 serve the folder with `python -m http.server --directory site` and open http://localhost:8000.
 
-**Weekly updates in the cloud.** `.github/workflows/site.yml` runs every Tuesday at 06:00 UTC (and on every push to
+**Daily updates in the cloud.** `.github/workflows/site.yml` runs every day at 22:30 UTC (and on every push to
 `main`). It downloads fresh results, rebuilds features, retrains the models, runs all tests, exports the model and
 deploys the site to GitHub Pages. A failed test stops the deploy, so the live site keeps its last good version. Raw data
 is downloaded during the build and never committed. The site only offers "as if played next" predictions; retrospective
@@ -906,7 +920,7 @@ predictions for a past date (`--date`) stay in the CLI.
 python -m pytest -v
 ```
 
-110 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
+114 tests cover data loading and validation, chronological ordering, rolling features, target-leakage prevention
 (including a check that the leakage test fails on a deliberately leaky implementation), missing-value handling,
 probability shape and normalisation, score matrices, unknown teams, and model artifact loading. Tests that need
 downloaded data or trained models are skipped if those files don't exist yet.

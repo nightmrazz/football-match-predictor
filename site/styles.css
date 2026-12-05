@@ -406,3 +406,36 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content:
 .played-note { font-size: var(--step--1); line-height: 1.45; padding: .6rem .75rem; border-radius: var(--radius-sm);
   background: var(--away-soft); color: var(--fg); border-left: 4px solid var(--away); }
 .mj-table td { vertical-align: top; }
+
+/* Upcoming fixtures ("Матчи тура") */
+.fx-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.fx-filter { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip { min-height: 40px; padding: 0 .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg-muted);
+  font: 500 .9rem/1 var(--font-body); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+#fx-save-all { min-height: 44px; }
+.fx-list { display: grid; gap: 1.25rem; }
+.fx-day { display: grid; gap: .4rem; }
+.fx-day h3 { font: 500 .78rem/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+.fx-row { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) auto auto; align-items: center; gap: .4rem .8rem;
+  padding: .55rem .75rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.fx-time { font: 500 .85rem/1.2 var(--font-mono); color: var(--fg-muted); }
+.fx-time small { display: block; font-size: .68rem; letter-spacing: .06em; }
+.fx-open { all: unset; cursor: pointer; min-width: 0; display: grid; gap: .25rem; min-height: 44px; align-content: center; }
+.fx-open:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.fx-teams { font-weight: 600; overflow-wrap: anywhere; }
+.fx-teams .fav { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.fx-mini { display: flex; height: 6px; border-radius: 3px; overflow: hidden; max-width: 14rem; }
+.fx-mini i { display: block; }
+.fx-mini .h { background: var(--home); } .fx-mini .d { background: var(--draw); } .fx-mini .a { background: var(--away); }
+.fx-probs { font: 500 .85rem/1.2 var(--font-mono); text-align: right; white-space: nowrap; }
+.fx-probs small { display: block; color: var(--fg-muted); font-size: .72rem; }
+.fx-save { min-height: 40px; min-width: 44px; padding: 0 .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--fg); font: 600 .85rem/1 var(--font-body); cursor: pointer; }
+.fx-save[data-saved="true"] { background: var(--brand-soft); color: var(--fg); border-color: transparent; cursor: default; }
+@media (max-width: 560px) {
+  .fx-row { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+  .fx-probs { grid-column: 2; text-align: left; }
+  .fx-save { grid-column: 3; grid-row: 1 / span 2; }
+}
+.mj-table td small.prov { color: var(--away); }

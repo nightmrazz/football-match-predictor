@@ -277,11 +277,15 @@
   const sameFixture = (e, c) => e.home === c.home && e.away === c.away && e.data_through === c.data_through;
 
   function resultFor(e) {
-    const games = (data.results && data.results[e.league]) || [];
-    const g = games.find(([date, h, a]) => h === e.home && a === e.away && date > e.data_through);
-    if (!g) return null;
-    const [date, , , hg, ag] = g;
-    return { date, hg, ag, outcome: hg > ag ? "H" : hg === ag ? "D" : "A" };
+    for (const [source, provisional] of [[data.results, false], [data.live_results, true]]) {
+      const games = (source && source[e.league]) || [];
+      const g = games.find(([date, h, a]) => h === e.home && a === e.away && date > e.data_through);
+      if (g) {
+        const [date, , , hg, ag] = g;
+        return { date, hg, ag, provisional, outcome: hg > ag ? "H" : hg === ag ? "D" : "A" };
+      }
+    }
+    return null;
   }
 
   // The same home-away pairing played in the last 14 days of the data: a prediction made now is for their NEXT meeting.
@@ -294,12 +298,7 @@
 
   function saveCurrent() {
     if (!current) return;
-    const j = loadJournal().filter((e) => !sameFixture(e, current));
-    j.push({ ...current, logged_at: new Date().toISOString().slice(0, 19) });
-    if (!storeJournal(j)) { $("save-pred").textContent = "Не удалось сохранить"; return; }
-    renderJournal();
-    markSaved();
-    sync();
+    if (!saveEntries([current])) $("save-pred").textContent = "Не удалось сохранить";
   }
 
   function markSaved() {
@@ -342,7 +341,7 @@
       if (r) {
         n++; const hit = OUTCOME[r.outcome] === best; if (hit) hits++;
         const sh = scoreHit(e, r); if (sh) scoreHits++;
-        res = `<td class="${sh ? "hit" : ""}">${r.hg}:${r.ag}${sh ? " ✓" : ""}<small>${sh ? "счёт угадан" : ruDate(r.date)}</small></td>` +
+        res = `<td class="${sh ? "hit" : ""}">${r.hg}:${r.ag}${sh ? " ✓" : ""}<small class="${r.provisional ? "prov" : ""}">${sh ? "счёт угадан" : ruDate(r.date)}${r.provisional ? " · предв." : ""}</small></td>` +
               `<td class="${hit ? "hit" : ""}">${hit ? "угадан" : "мимо"}</td>`;
       }
       const cloud = token() ? `<span class="cloud" title="${e.synced ? "на GitHub" : "ещё не на GitHub"}">${e.synced ? "☁ ✓" : "☁ …"}</span>` : "";
@@ -461,6 +460,74 @@
     }
   }
 
+  // ------------------------------------------------------------------ upcoming fixtures ("Матчи тура")
+  const LEAGUE_SHORT = { E0: "АПЛ", SP1: "Ла Лига", I1: "Серия А" };
+  let fxLeague = "";
+
+  function fixturePrediction(lg, h, a) {
+    const r = predict(h, a);
+    return { r, entry: { data_through: data.data_through, league: lg, home: h, away: a, probs: [r.pH, r.pD, r.pA], xg: [r.lamH, r.lamA] } };
+  }
+
+  function upcomingFixtures() {
+    const now = new Date().toISOString();
+    const out = [];
+    for (const [lg, list] of Object.entries(data.fixtures || {}))
+      for (const [start, h, a] of list)
+        if (start > now && data.teams[h] && data.teams[a] && (!fxLeague || fxLeague === lg)) out.push({ lg, start, h, a });
+    return out.sort((x, y) => x.start.localeCompare(y.start));
+  }
+
+  function renderFixtures() {
+    const all = Object.values(data.fixtures || {}).flat();
+    $("fixtures").hidden = all.length === 0;
+    if (!all.length) return;
+    const list = upcomingFixtures();
+    const saved = loadJournal();
+    const dayFmt = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+    const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+    let html = "", day = "";
+    for (const f of list) {
+      const d = new Date(f.start), key = d.toDateString();
+      if (key !== day) { if (day) html += "</div>"; day = key; html += `<div class="fx-day"><h3>${dayFmt.format(d)}</h3>`; }
+      const { r, entry } = fixturePrediction(f.lg, f.h, f.a);
+      const isSaved = saved.some((e) => sameFixture(e, entry));
+      const fav = r.pH >= r.pA ? "h" : "a", [ti, tj] = r.top[0];
+      const pct0 = (p) => Math.round(p * 100);
+      html += `<div class="fx-row">
+          <span class="fx-time">${timeFmt.format(d)}<small>${LEAGUE_SHORT[f.lg]}</small></span>
+          <button type="button" class="fx-open" data-lg="${f.lg}" data-h="${esc(f.h)}" data-a="${esc(f.a)}" aria-label="Открыть прогноз ${esc(f.h)} — ${esc(f.a)}">
+            <span class="fx-teams"><span class="${fav === "h" ? "fav" : ""}">${esc(f.h)}</span> — <span class="${fav === "a" ? "fav" : ""}">${esc(f.a)}</span></span>
+            <span class="fx-mini" aria-hidden="true"><i class="h" style="width:${pct0(r.pH)}%"></i><i class="d" style="width:${pct0(r.pD)}%"></i><i class="a" style="width:${pct0(r.pA)}%"></i></span>
+          </button>
+          <span class="fx-probs">${pct0(r.pH)} · ${pct0(r.pD)} · ${pct0(r.pA)}<small>счёт ${ti}:${tj}</small></span>
+          <button type="button" class="fx-save" data-lg="${f.lg}" data-h="${esc(f.h)}" data-a="${esc(f.a)}" data-saved="${isSaved}"
+            aria-label="${isSaved ? "Сохранено" : "Сохранить"}: ${esc(f.h)} — ${esc(f.a)}">${isSaved ? "✓" : "Сохранить"}</button>
+        </div>`;
+    }
+    if (day) html += "</div>";
+    $("fx-list").innerHTML = html || `<p class="status">В ближайшие дни матчей этой лиги нет.</p>`;
+    const unsaved = list.filter((f) => !saved.some((e) => sameFixture(e, fixturePrediction(f.lg, f.h, f.a).entry))).length;
+    $("fx-save-all").disabled = unsaved === 0;
+    $("fx-save-all").textContent = unsaved ? `Сохранить весь тур (${unsaved})` : "Весь тур сохранён ✓";
+  }
+
+  function saveEntries(entries) {
+    const stamp = new Date().toISOString().slice(0, 19);
+    let j = loadJournal();
+    for (const e of entries) { j = j.filter((x) => !sameFixture(x, e)); j.push({ ...e, logged_at: stamp }); }
+    if (!storeJournal(j)) return false;
+    renderJournal(); markSaved(); renderFixtures(); sync();
+    return true;
+  }
+
+  function openFixture(lg, h, a) {
+    $(`league-${lg.toLowerCase()}`).checked = true;
+    setLeague(lg, [h, a]);
+    render();
+    $("predict").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function init(json) {
     data = json;
     $("data-date").textContent = `Результаты по ${ruDate(data.data_through)}`;
@@ -487,8 +554,24 @@
     $("mj-clear").addEventListener("click", () => {
       if (confirm("Удалить все сохранённые прогнозы из этого браузера?")) { storeJournal([]); renderJournal(); markSaved(); }
     });
+    $("fx-list").addEventListener("click", (ev) => {
+      const open = ev.target.closest(".fx-open"), save = ev.target.closest(".fx-save");
+      if (open) openFixture(open.dataset.lg, open.dataset.h, open.dataset.a);
+      if (save && save.dataset.saved !== "true") saveEntries([fixturePrediction(save.dataset.lg, save.dataset.h, save.dataset.a).entry]);
+    });
+    $("fx-save-all").addEventListener("click", () => {
+      const saved = loadJournal();
+      const todo = upcomingFixtures().map((f) => fixturePrediction(f.lg, f.h, f.a).entry).filter((e) => !saved.some((x) => sameFixture(x, e)));
+      if (todo.length) saveEntries(todo);
+    });
+    document.querySelectorAll(".fx-filter .chip").forEach((c) => c.addEventListener("click", () => {
+      fxLeague = c.dataset.league;
+      document.querySelectorAll(".fx-filter .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === c)));
+      renderFixtures();
+    }));
     render();
     renderJournal();
+    renderFixtures();
   }
 
   function fail(err) {
