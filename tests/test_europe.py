@@ -31,3 +31,11 @@ def test_schedule_note_shows_last_and_next_match():
     note = an.schedule_note("Arsenal", pd.Timestamp("2026-12-02", tz="UTC"), m)
     assert note == "last Champions League 24.11 20:00 UTC, next Champions League 09.12 20:00 UTC"
     assert an.schedule_note("Getafe", pd.Timestamp("2026-12-02", tz="UTC"), m) is None
+
+
+def test_aliases_cover_promoted_and_renamed_clubs():
+    names = ["Hull City", "Coventry City", "Racing Santander", "Deportivo", "Deportivo Alavés"]
+    assert an.match_team("Hull", names) == "Hull City"
+    assert an.match_team("Coventry", names) == "Coventry City"
+    assert an.match_team("Santander", names) == "Racing Santander"
+    assert an.match_team("La Coruna", names) == "Deportivo"

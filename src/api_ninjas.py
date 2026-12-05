@@ -87,7 +87,8 @@ ALIASES = {
     "Leeds": "Leeds United", "Ipswich": "Ipswich Town", "Leicester": "Leicester City",
     "Ath Madrid": "Atlético Madrid", "Ath Bilbao": "Athletic Club", "Sociedad": "Real Sociedad",
     "Betis": "Real Betis", "Celta": "Celta Vigo", "Vallecano": "Rayo Vallecano", "Espanol": "Espanyol",
-    "Alaves": "Alavés", "Leganes": "Leganés", "La Coruna": "Deportivo La Coruña", "Sp Gijon": "Sporting Gijón",
+    "Alaves": "Alavés", "Leganes": "Leganés", "La Coruna": "Deportivo", "Sp Gijon": "Sporting Gijón",
+    "Hull": "Hull City", "Coventry": "Coventry City", "Santander": "Racing Santander",
     "Inter": "Internazionale", "Milan": "AC Milan", "Roma": "AS Roma",
 }
 
