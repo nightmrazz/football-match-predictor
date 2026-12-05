@@ -32,9 +32,9 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
@@ -44,7 +44,7 @@ jobs:
 
       # Each run restores the newest cache and saves a new one, so progress carries over day to day.
       - name: Restore downloaded files
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: data/external/api_football
           key: api-football-${{ github.run_id }}
@@ -57,7 +57,7 @@ jobs:
 
       - name: Save downloaded files
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: data/external/api_football
           key: api-football-${{ github.run_id }}
@@ -82,7 +82,7 @@ jobs:
 
       - name: Attach the experiment report
         if: steps.progress.outputs.complete == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lineup-experiment
           path: |
